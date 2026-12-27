@@ -209,6 +209,44 @@ class NotifiableTraitTest extends TestCase
     }
 
     /**
+     * Without a routing method, the mail route falls back to the
+     * entity email value.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForMailFallsBackToEmailProperty(): void
+    {
+        $entity = new Entity(['id' => 1, 'email' => 'trait@example.com']);
+        $entity->setSource('Users');
+
+        $route = $this->Users->routeNotificationFor($entity, 'mail');
+
+        $this->assertEquals('trait@example.com', $route);
+    }
+
+    /**
+     * An existing routing method stays authoritative for mail, even
+     * when it returns null.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForMailMethodResultIsAuthoritative(): void
+    {
+        $entity = new class (['id' => 1, 'email' => 'trait@example.com']) extends Entity
+        {
+            public function routeNotificationForMail(?Notification $notification = null): null
+            {
+                return null;
+            }
+        };
+        $entity->setSource('Users');
+
+        $route = $this->Users->routeNotificationFor($entity, 'mail');
+
+        $this->assertNull($route);
+    }
+
+    /**
      * Protected routing methods are not invoked from the trait scope.
      *
      * @return void

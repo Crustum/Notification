@@ -87,6 +87,18 @@ trait NotifiableTrait
             return $this->getAssociation('Notifications');
         }
 
+        if ($channel === 'mail') {
+            if ($entity instanceof EntityInterface) {
+                $email = $entity->get('email');
+
+                return is_string($email) && $email !== '' ? $email : null;
+            }
+
+            return isset($entity->email) && is_string($entity->email) && $entity->email !== ''
+                ? $entity->email
+                : null;
+        }
+
         return null;
     }
 

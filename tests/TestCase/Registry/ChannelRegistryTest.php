@@ -7,6 +7,7 @@ use Cake\Event\Event;
 use Cake\Event\EventManager;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Channel\DatabaseChannel;
+use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Registry\ChannelRegistry;
 
 /**
@@ -98,5 +99,59 @@ class ChannelRegistryTest extends TestCase
         }
 
         $this->assertSame([$first, $second], $subjects);
+    }
+
+    /**
+     * Unloading a channel that is not loaded is a no-op, so dropping a
+     * configured-but-never-loaded channel stays safe.
+     *
+     * @return void
+     */
+    public function testUnloadMissingChannelIsNoOp(): void
+    {
+        $registry = new ChannelRegistry();
+
+        $result = $registry->unload('missing');
+
+        $this->assertSame($registry, $result);
+        $this->assertFalse($registry->has('missing'));
+    }
+
+    /**
+     * Unloading a loaded channel removes it from the registry.
+     *
+     * @return void
+     */
+    public function testUnloadRemovesLoadedChannel(): void
+    {
+        $registry = new ChannelRegistry();
+        $registry->load('database', ['className' => DatabaseChannel::class]);
+        $this->assertTrue($registry->has('database'));
+
+        $result = $registry->unload('database');
+
+        $this->assertSame($registry, $result);
+        $this->assertFalse($registry->has('database'));
+    }
+
+    /**
+     * Dropping a configured channel that was never loaded must not throw:
+     * configuration drops unload through this registry.
+     *
+     * @return void
+     */
+    public function testConfigDropWithoutLoadingChannelIsSafe(): void
+    {
+        NotificationManager::drop('probe-channel');
+        NotificationManager::setConfig('probe-channel', [
+            'className' => DatabaseChannel::class,
+        ]);
+
+        try {
+            $this->assertTrue(NotificationManager::drop('probe-channel'));
+            $this->assertNull(NotificationManager::getConfig('probe-channel'));
+        } finally {
+            NotificationManager::drop('probe-channel');
+        }
     }
 }

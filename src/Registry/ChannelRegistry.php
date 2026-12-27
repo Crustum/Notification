@@ -100,13 +100,19 @@ class ChannelRegistry extends ObjectRegistry
     /**
      * Remove a single channel from the registry
      *
+     * Missing names are a no-op so configuration drops stay safe when a
+     * configured channel was never loaded; loaded channels delegate to
+     * the parent registry removal.
+     *
      * @param string $name The channel name
      * @return $this
      */
     public function unload(string $name)
     {
-        unset($this->_loaded[$name]);
+        if (!$this->has($name)) {
+            return $this;
+        }
 
-        return $this;
+        return parent::unload($name);
     }
 }

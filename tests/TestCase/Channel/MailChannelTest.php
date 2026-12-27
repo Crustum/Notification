@@ -3,10 +3,15 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Channel;
 
+use Cake\Datasource\EntityInterface;
+use Cake\Mailer\Message;
 use Cake\Mailer\TransportFactory;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
+use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\MailChannel;
+use Crustum\Notification\Message\MailMessage;
+use Crustum\Notification\Notification;
 
 /**
  * MailChannel Test Case
@@ -79,6 +84,22 @@ class MailChannelTest extends TestCase
     }
 
     /**
+     * Subject is derived from the notification class name when not set.
+     *
+     * @return void
+     */
+    public function testSendDerivesSubjectFromNotificationClass(): void
+    {
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, new TestMailNotificationWithoutSubject());
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Subject: Test Mail Notification Without Subject', $result['headers'] ?? '');
+    }
+
+    /**
      * Test send with string message
      *
      * @return void
@@ -95,6 +116,137 @@ class MailChannelTest extends TestCase
         $result = $this->channel->send($notifiable, $notification);
 
         $this->assertIsArray($result);
+    }
+
+    /**
+     * String mail messages are delivered exactly once.
+     *
+     * @return void
+     */
+    public function testSendWithStringMessageDeliveredOnce(): void
+    {
+        TransportFactory::drop('test');
+        TransportFactory::setConfig('test', [
+            'className' => CountingDebugTransport::class,
+        ]);
+        $transport = TransportFactory::get('test');
+        $this->assertInstanceOf(CountingDebugTransport::class, $transport);
+
+        $notifiable = new Entity([
+            'email' => 'user@example.com',
+        ]);
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, new TestSimpleMailNotification());
+
+        $this->assertIsArray($result);
+        $this->assertSame(1, $transport->sentCount);
+        $this->assertStringContainsString('Simple email message', $result['message'] ?? '');
+    }
+
+    /**
+     * Attachments are handed to the mailer with display names and both survive.
+     *
+     * @return void
+     */
+    public function testSendWithAttachmentsUsesDisplayNames(): void
+    {
+        $first = tempnam(sys_get_temp_dir(), 'att1');
+        $second = tempnam(sys_get_temp_dir(), 'att2');
+        $this->assertIsString($first);
+        $this->assertIsString($second);
+        file_put_contents($first, 'first attachment');
+        file_put_contents($second, 'second attachment');
+
+        try {
+            $notification = new class ($first, $second) extends Notification
+            {
+                public function __construct(private string $first, private string $second)
+                {
+                }
+
+                public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+                {
+                    return ['mail'];
+                }
+
+                public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+                {
+                    return MailMessage::create()
+                        ->subject('With attachments')
+                        ->line('See attached files.')
+                        ->attach($this->first, ['as' => 'report.pdf', 'mime' => 'application/pdf'])
+                        ->attach($this->second, ['as' => 'notes.txt', 'mime' => 'text/plain']);
+                }
+            };
+
+            $notifiable = new Entity(['email' => 'user@example.com']);
+            $notifiable->setSource('Users');
+
+            $result = $this->channel->send($notifiable, $notification);
+
+            $this->assertIsArray($result);
+            $message = ($result['message'] ?? '') . ($result['headers'] ?? '');
+            $this->assertStringContainsString('report.pdf', $message);
+            $this->assertStringContainsString('notes.txt', $message);
+        } finally {
+            if (is_file($first)) {
+                unlink($first);
+            }
+            if (is_file($second)) {
+                unlink($second);
+            }
+        }
+    }
+
+    /**
+     * Multiple reply-to, cc and bcc addresses all reach the mailer.
+     *
+     * @return void
+     */
+    public function testSendKeepsAllReplyToCcBccAddresses(): void
+    {
+        TransportFactory::drop('test');
+        TransportFactory::setConfig('test', [
+            'className' => CountingDebugTransport::class,
+        ]);
+        $transport = TransportFactory::get('test');
+        $this->assertInstanceOf(CountingDebugTransport::class, $transport);
+
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()
+                    ->subject('Many addresses')
+                    ->replyTo('reply1@example.com', 'Reply One')
+                    ->replyTo('reply2@example.com', 'Reply Two')
+                    ->cc('cc1@example.com', 'Cc One')
+                    ->cc('cc2@example.com', 'Cc Two')
+                    ->bcc('bcc1@example.com')
+                    ->bcc('bcc2@example.com')
+                    ->line('Hello.');
+            }
+        };
+
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $this->channel->send($notifiable, $notification);
+
+        $message = $transport->lastMessage;
+        $this->assertInstanceOf(Message::class, $message);
+        $this->assertCount(2, $message->getReplyTo());
+        $this->assertCount(2, $message->getCc());
+        $this->assertCount(2, $message->getBcc());
+        $this->assertArrayHasKey('reply2@example.com', $message->getReplyTo());
+        $this->assertArrayHasKey('cc2@example.com', $message->getCc());
+        $this->assertArrayHasKey('bcc2@example.com', $message->getBcc());
     }
 
     /**

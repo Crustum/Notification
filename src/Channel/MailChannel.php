@@ -5,6 +5,7 @@ namespace Crustum\Notification\Channel;
 
 use Cake\Datasource\EntityInterface;
 use Cake\Mailer\Mailer;
+use Cake\Utility\Inflector;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Message\MailMessage;
 use Crustum\Notification\Notification;
@@ -54,7 +55,7 @@ class MailChannel implements ChannelInterface
             return null;
         }
 
-        return $this->sendMessage($message, $recipients, $notifiable);
+        return $this->sendMessage($message, $recipients, $notifiable, $notification);
     }
 
     /**
@@ -108,19 +109,35 @@ class MailChannel implements ChannelInterface
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
      * @return array<string, string> Email send result
      */
-    protected function sendMessage(MailMessage|string $message, array $recipients, EntityInterface|AnonymousNotifiable $notifiable): array
+    protected function sendMessage(MailMessage|string $message, array $recipients, EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): array
     {
         $mailer = new Mailer($this->config['profile'] ?? 'default');
 
         if ($message instanceof MailMessage) {
-            $this->configureMailer($mailer, $message, $recipients);
-        } elseif (is_string($message)) {
-            $mailer->setTo($recipients)
-                ->setSubject($message)
-                ->deliver($message);
+            $this->configureMailer($mailer, $message, $recipients, $notification);
+
+            return $mailer->send();
         }
 
-        return $mailer->send();
+        $mailer->setTo($recipients)
+            ->setSubject($message);
+
+        return $mailer->deliver($message);
+    }
+
+    /**
+     * Derive the default subject from the notification class name.
+     *
+     * @param \Crustum\Notification\Notification $notification The notification
+     * @return string Title-case class basename, e.g. "Invoice Paid"
+     */
+    protected function defaultSubject(Notification $notification): string
+    {
+        $class = $notification::class;
+        $pos = strrpos($class, '\\');
+        $base = $pos === false ? $class : substr($class, $pos + 1);
+
+        return Inflector::humanize(Inflector::underscore($base));
     }
 
     /**
@@ -131,32 +148,37 @@ class MailChannel implements ChannelInterface
      * @param array<string> $recipients Recipients
      * @return void
      */
-    protected function configureMailer(Mailer $mailer, MailMessage $message, array $recipients): void
+    protected function configureMailer(Mailer $mailer, MailMessage $message, array $recipients, Notification $notification): void
     {
         $mailer->setTo($recipients);
 
-        if ($message->subject) {
-            $mailer->setSubject($message->subject);
-        }
+        $mailer->setSubject($message->subject ?: $this->defaultSubject($notification));
 
         if ($message->from) {
             $mailer->setFrom($message->from['address'], $message->from['name'] ?? null);
         }
 
         foreach ($message->replyTo as $replyTo) {
-            $mailer->setReplyTo($replyTo['address'], $replyTo['name'] ?? null);
+            $mailer->addReplyTo($replyTo['address'], $replyTo['name'] ?? null);
         }
 
         foreach ($message->cc as $cc) {
-            $mailer->setCc($cc['address'], $cc['name'] ?? null);
+            $mailer->addCc($cc['address'], $cc['name'] ?? null);
         }
 
         foreach ($message->bcc as $bcc) {
-            $mailer->setBcc($bcc['address'], $bcc['name'] ?? null);
+            $mailer->addBcc($bcc['address'], $bcc['name'] ?? null);
         }
 
         foreach ($message->attachments as $attachment) {
-            $mailer->setAttachments([$attachment['file'] => $attachment['options']]);
+            $options = $attachment['options'];
+            $mailer->addAttachment(
+                $attachment['file'],
+                $options['as'] ?? null,
+                $options['mime'] ?? $options['mimetype'] ?? null,
+                $options['contentId'] ?? null,
+                $options['contentDisposition'] ?? null,
+            );
         }
 
         if ($message->view) {

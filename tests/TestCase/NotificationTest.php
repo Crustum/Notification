@@ -284,7 +284,7 @@ class NotificationTest extends TestCase
     }
 
     /**
-     * Test afterCommit defaults to false and its setter is fluent
+     * Test afterCommit defaults to true and its setter is fluent
      *
      * @return void
      */
@@ -292,15 +292,15 @@ class NotificationTest extends TestCase
     {
         $notification = new TestNotification();
 
-        $this->assertFalse($notification->shouldDispatchAfterCommit());
-
-        $result = $notification->afterCommit();
-
-        $this->assertSame($notification, $result);
         $this->assertTrue($notification->shouldDispatchAfterCommit());
 
-        $notification->afterCommit(false);
+        $result = $notification->afterCommit(false);
 
+        $this->assertSame($notification, $result);
         $this->assertFalse($notification->shouldDispatchAfterCommit());
+
+        $notification->afterCommit();
+
+        $this->assertTrue($notification->shouldDispatchAfterCommit());
     }
 }

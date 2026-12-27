@@ -1094,4 +1094,55 @@ class NotificationSenderTest extends TestCase
 
         $this->assertJobCount(1);
     }
+
+    /**
+     * Queued notifications wait for the transaction commit by default.
+     *
+     * @return void
+     */
+    public function testQueuedNotificationWaitsForCommitByDefault(): void
+    {
+        $sender = new NotificationSender();
+        $notification = new TestQueuedDatabaseNotification();
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $connection = ConnectionManager::get('default');
+        $this->assertInstanceOf(Connection::class, $connection);
+        $connection->transactional(
+            function () use ($sender, $entity, $notification): void {
+                $sender->send($entity, $notification);
+                $this->assertJobCount(0);
+            },
+        );
+
+        $this->assertJobCount(1);
+    }
+
+    /**
+     * Opting out with afterCommit(false) restores immediate dispatch
+     * inside a transaction.
+     *
+     * @return void
+     */
+    public function testQueuedAfterCommitOptOutDispatchesInsideTransaction(): void
+    {
+        $sender = new NotificationSender();
+        $notification = (new TestQueuedDatabaseNotification())->afterCommit(false);
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $connection = ConnectionManager::get('default');
+        $this->assertInstanceOf(Connection::class, $connection);
+        $connection->transactional(
+            function () use ($sender, $entity, $notification): void {
+                $sender->send($entity, $notification);
+                $this->assertJobCount(1);
+            },
+        );
+
+        $this->assertJobCount(1);
+    }
 }

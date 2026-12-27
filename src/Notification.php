@@ -97,9 +97,12 @@ abstract class Notification
     /**
      * Whether queued dispatch should wait for the transaction commit
      *
+     * Defaults to true so jobs are never pushed inside an open
+     * transaction; disable per notification with afterCommit(false).
+     *
      * @var bool
      */
-    protected bool $afterCommit = false;
+    protected bool $afterCommit = true;
 
     /**
      * Get the notification delivery channels

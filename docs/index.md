@@ -200,6 +200,8 @@ $usersTable->notify($user, new InvoicePaid($invoice));
 
 When queueing notifications, a queued job will be created for each recipient and channel combination. For example, six jobs will be dispatched to the queue if your notification has three recipients and two channels.
 
+Queued jobs are dispatched after the current database transaction commits by default, so workers never receive jobs for uncommitted or rolled-back work; outside a transaction they dispatch immediately. Call `afterCommit(false)` on the notification to restore immediate dispatch inside a transaction.
+
 #### Delaying Notifications
 
 If you would like to delay the delivery of the notification, you may use the `delay()` method on your notification instantiation:

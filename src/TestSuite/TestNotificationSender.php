@@ -41,6 +41,13 @@ final class TestNotificationSender extends NotificationSender
     protected static array $notifications = [];
 
     /**
+     * Whether queued notifications are captured after a serialize/restore round-trip
+     *
+     * @var bool
+     */
+    protected static bool $serializeAndRestore = false;
+
+    /**
      * Send notification by capturing it instead of actually sending
      *
      * Overrides parent to store notification data instead of sending.
@@ -60,16 +67,11 @@ final class TestNotificationSender extends NotificationSender
                 continue;
             }
 
-            $capturedNotification = clone $notification;
-            if (!$capturedNotification->getId()) {
-                $capturedNotification->setId(Text::uuid());
-            }
-
             self::$notifications[] = [
                 'notifiable' => $notifiable,
                 'notifiable_class' => $notifiable::class,
                 'notifiable_id' => $this->getNotifiableKey($notifiable),
-                'notification' => $capturedNotification,
+                'notification' => $this->captureNotification($notification),
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
                 'locale' => $this->preferredLocale($notifiable, $notification),
@@ -100,16 +102,11 @@ final class TestNotificationSender extends NotificationSender
                 continue;
             }
 
-            $capturedNotification = clone $notification;
-            if (!$capturedNotification->getId()) {
-                $capturedNotification->setId(Text::uuid());
-            }
-
             self::$notifications[] = [
                 'notifiable' => $notifiable,
                 'notifiable_class' => $notifiable::class,
                 'notifiable_id' => $this->getNotifiableKey($notifiable),
-                'notification' => $capturedNotification,
+                'notification' => $this->captureNotification($notification),
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
                 'locale' => $this->preferredLocale($notifiable, $notification),
@@ -160,11 +157,53 @@ final class TestNotificationSender extends NotificationSender
     /**
      * Clear all captured notifications
      *
+     * Also resets the serialize/restore simulation to off.
+     *
      * @return void
      */
     public static function clearNotifications(): void
     {
         self::$notifications = [];
+        self::$serializeAndRestore = false;
+    }
+
+    /**
+     * Specify if queued notifications should be serialized and restored
+     * when captured, simulating the queue round-trip.
+     *
+     * @param bool $serializeAndRestore Whether to simulate the round-trip
+     * @return void
+     */
+    public static function serializeAndRestore(bool $serializeAndRestore = true): void
+    {
+        self::$serializeAndRestore = $serializeAndRestore;
+    }
+
+    /**
+     * Prepare the clone stored for a captured notification.
+     *
+     * Queued notifications optionally round-trip through serialization
+     * first, so assertions see the restored form the worker would get.
+     *
+     * @param \Crustum\Notification\Notification $notification Notification to capture
+     * @return \Crustum\Notification\Notification
+     */
+    protected function captureNotification(Notification $notification): Notification
+    {
+        $captured = clone $notification;
+
+        if (self::$serializeAndRestore && $captured instanceof ShouldQueueInterface) {
+            $restored = unserialize(serialize($captured));
+            if ($restored instanceof Notification) {
+                $captured = $restored;
+            }
+        }
+
+        if (!$captured->getId()) {
+            $captured->setId(Text::uuid());
+        }
+
+        return $captured;
     }
 
     /**

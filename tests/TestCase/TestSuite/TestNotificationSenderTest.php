@@ -196,6 +196,33 @@ class TestNotificationSenderTest extends TestCase
     }
 
     /**
+     * Queued notifications are captured as-is by default and as
+     * serialize/restored copies when the simulation is enabled.
+     *
+     * @return void
+     */
+    public function testCaptureWithSerializeAndRestoreSimulation(): void
+    {
+        $user = $this->Users->get(1);
+
+        $this->Users->notify($user, new QueuedRestorableNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertTrue($notifications[0]['queued']);
+        $this->assertSame('original', $notifications[0]['notification']->value);
+
+        TestNotificationSender::clearNotifications();
+        TestNotificationSender::serializeAndRestore();
+
+        $this->Users->notify($user, new QueuedRestorableNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertSame('original-serialized-restored', $notifications[0]['notification']->value);
+    }
+
+    /**
      * Test sendNow captures notification
      *
      * @return void

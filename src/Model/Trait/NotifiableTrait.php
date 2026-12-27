@@ -78,7 +78,7 @@ trait NotifiableTrait
     {
         $method = 'routeNotificationFor' . ucfirst($channel);
 
-        if (method_exists($entity, $method)) {
+        if (is_callable([$entity, $method])) {
             return $entity->{$method}($notification);
         }
 

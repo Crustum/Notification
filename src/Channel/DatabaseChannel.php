@@ -83,7 +83,7 @@ class DatabaseChannel implements ChannelInterface
      */
     protected function resolveTargetTable(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): Table
     {
-        if (method_exists($notifiable, 'routeNotificationForDatabase')) {
+        if (is_callable([$notifiable, 'routeNotificationForDatabase'])) {
             $route = $notifiable->routeNotificationForDatabase($notification);
             if ($route instanceof Table) {
                 return $route;

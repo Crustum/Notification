@@ -8,6 +8,7 @@ use Cake\ORM\Association\HasMany;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
+use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Test\TestCase\TestDatabaseNotification;
 use TestApp\Model\Table\UsersTable;
@@ -185,6 +186,27 @@ class NotifiableTraitTest extends TestCase
         $route = $this->Users->routeNotificationFor($user, 'mail', $notification);
 
         $this->assertEquals('test@example.com', $route);
+    }
+
+    /**
+     * Protected routing methods are not invoked from the trait scope.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForSkipsProtectedMethod(): void
+    {
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            protected function routeNotificationForMail(?Notification $notification = null): string
+            {
+                return 'protected@example.com';
+            }
+        };
+        $entity->setSource('Users');
+
+        $route = $this->Users->routeNotificationFor($entity, 'mail', new TestDatabaseNotification());
+
+        $this->assertNull($route);
     }
 
     /**

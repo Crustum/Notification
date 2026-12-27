@@ -265,6 +265,29 @@ class MailChannelTest extends TestCase
     }
 
     /**
+     * Protected routing methods are ignored; the email property is used.
+     *
+     * @return void
+     */
+    public function testSendIgnoresProtectedRoutingMethod(): void
+    {
+        $notifiable = new class (['email' => 'fallback@example.com']) extends Entity
+        {
+            protected function routeNotificationForMail(?Notification $notification = null): string
+            {
+                return 'protected@example.com';
+            }
+        };
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, new TestMailNotification());
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('fallback@example.com', $result['headers']);
+        $this->assertStringNotContainsString('protected@example.com', $result['headers']);
+    }
+
+    /**
      * Test send returns null when no email
      *
      * @return void

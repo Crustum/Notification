@@ -14,6 +14,7 @@ use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
+use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\NotificationSender;
 use ReflectionClass;
@@ -320,6 +321,28 @@ class NotificationSenderTest extends TestCase
         $this->assertSame('Model.Notification.sending', $captured->getName());
         $this->assertSame($sender, $captured->getSubject());
         $this->assertSame($entity, $captured->getNotifiable());
+    }
+
+    /**
+     * Routing helper passes the notification to required-parameter methods.
+     *
+     * @return void
+     */
+    public function testGetRoutingInfoPassesNotificationToRoutingMethod(): void
+    {
+        $sender = new NotificationSender();
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            public function routeNotificationForMail(Notification $notification): string
+            {
+                return 'required@example.com';
+            }
+        };
+        $entity->setSource('Users');
+
+        $route = $sender->getRoutingInfo($entity, 'mail', new TestDatabaseNotification());
+
+        $this->assertSame('required@example.com', $route);
     }
 
     /**

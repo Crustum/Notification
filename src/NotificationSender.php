@@ -407,18 +407,19 @@ class NotificationSender
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
      * @param string $channel The channel name
+     * @param \Crustum\Notification\Notification|null $notification The notification instance, when available
      * @return mixed The routing information, or null if not available
      */
-    public function getRoutingInfo(EntityInterface|AnonymousNotifiable $notifiable, string $channel): mixed
+    public function getRoutingInfo(EntityInterface|AnonymousNotifiable $notifiable, string $channel, ?Notification $notification = null): mixed
     {
         if ($notifiable instanceof AnonymousNotifiable) {
-            return $notifiable->routeNotificationFor($channel);
+            return $notifiable->routeNotificationFor($channel, $notification);
         }
 
         $method = 'routeNotificationFor' . Inflector::camelize($channel);
 
-        if (method_exists($notifiable, $method)) {
-            return $notifiable->{$method}();
+        if (is_callable([$notifiable, $method])) {
+            return $notifiable->{$method}($notification);
         }
 
         return null;

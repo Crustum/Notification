@@ -13,6 +13,7 @@ use Crustum\Notification\TestSuite\TestNotificationSender;
 use InvalidArgumentException;
 use PHPUnit\Framework\AssertionFailedError;
 use RuntimeException;
+use Stringable;
 use TestApp\Model\Entity\User;
 use TestApp\Model\Table\UsersTable;
 use TestApp\Notification\AdminAlert;
@@ -482,6 +483,58 @@ class NotificationTraitTest extends TestCase
             $thrown = $e;
         }
         $this->assertNotNull($thrown);
+    }
+
+    /**
+     * UUID string primary keys match across distinct entity instances.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithUuidStringKey(): void
+    {
+        $uuid = '123e4567-e89b-12d3-a456-426614174000';
+        $first = new Entity(['id' => $uuid]);
+        $first->setSource('Users');
+        $second = new Entity(['id' => $uuid]);
+        $second->setSource('Users');
+
+        NotificationManager::sendNow($first, new PostPublished(1, 'Uuid'));
+
+        $this->assertNotificationSentTo($second, PostPublished::class);
+        $notifications = $this->getNotifications();
+        $this->assertSame($uuid, $notifications[0]['notifiable_id']);
+    }
+
+    /**
+     * Stringable primary key values match across distinct instances
+     * carrying the same string representation.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithStringableKey(): void
+    {
+        $makeKey = static fn(string $value): object => new class ($value) implements Stringable {
+            public function __construct(
+                private readonly string $value,
+            ) {
+            }
+
+            public function __toString(): string
+            {
+                return $this->value;
+            }
+        };
+
+        $first = new Entity(['id' => $makeKey('stringable-key-1')]);
+        $first->setSource('Users');
+        $second = new Entity(['id' => $makeKey('stringable-key-1')]);
+        $second->setSource('Users');
+
+        NotificationManager::sendNow($first, new PostPublished(1, 'Stringable'));
+
+        $this->assertNotificationSentTo($second, PostPublished::class);
+        $notifications = $this->getNotifications();
+        $this->assertSame('stringable-key-1', $notifications[0]['notifiable_id']);
     }
 
     /**

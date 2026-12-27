@@ -18,7 +18,6 @@ use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Event\NotificationSentEvent;
 use Crustum\Notification\Event\NotificationSkippedEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
-use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
 use Throwable;
 use UnitEnum;
 
@@ -151,15 +150,10 @@ class NotificationSender
                 $this->preferredLocale($notifiable, $original),
                 function () use ($viaChannels, $notifiable, $original): void {
                     $notificationId = Text::uuid();
-                    $actualNotificationId = $notificationId;
 
                     foreach ($viaChannels as $channel) {
                         $notificationClone = clone $original;
-                        $response = $this->sendToNotifiable($notifiable, $actualNotificationId, $notificationClone, $channel);
-
-                        if ($channel === 'database' && $response instanceof NotificationEntity && $response->id) {
-                            $actualNotificationId = $response->id;
-                        }
+                        $this->sendToNotifiable($notifiable, $notificationId, $notificationClone, $channel);
                     }
                 },
             );

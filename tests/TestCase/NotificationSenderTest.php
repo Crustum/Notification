@@ -5,6 +5,7 @@ namespace Crustum\Notification\Test\TestCase;
 
 use Cake\Database\Connection;
 use Cake\Datasource\ConnectionManager;
+use Cake\Datasource\EntityInterface;
 use Cake\I18n\I18n;
 use Cake\ORM\Entity;
 use Cake\ORM\Exception\PersistenceFailedException;
@@ -13,6 +14,7 @@ use Cake\Queue\TestSuite\QueueTrait as TestQueueTrait;
 use Cake\Queue\TestSuite\TestQueueClient;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\Channel\ChannelInterface;
 use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
@@ -1144,5 +1146,76 @@ class NotificationSenderTest extends TestCase
         );
 
         $this->assertJobCount(1);
+    }
+
+    /**
+     * Every channel of one send receives the same notification id, even
+     * when the database channel returns a row with a different id.
+     *
+     * @return void
+     */
+    public function testAllChannelsShareSameNotificationId(): void
+    {
+        $seenIds = [];
+
+        $databaseStub = new class ($seenIds) implements ChannelInterface
+        {
+            /**
+             * @param array<int, string|null> $seenIds Seen notification ids
+             */
+            public function __construct(
+                protected array &$seenIds,
+            ) {
+            }
+
+            public function send(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): mixed
+            {
+                $this->seenIds[] = $notification->getId();
+
+                return new NotificationEntity(['id' => 'foreign-row-id']);
+            }
+        };
+        $captureStub = new class ($seenIds) implements ChannelInterface
+        {
+            /**
+             * @param array<int, string|null> $seenIds Seen notification ids
+             */
+            public function __construct(
+                protected array &$seenIds,
+            ) {
+            }
+
+            public function send(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): mixed
+            {
+                $this->seenIds[] = $notification->getId();
+
+                return null;
+            }
+        };
+
+        $notification = new class extends TestDatabaseNotification {
+            public function via($notifiable): array
+            {
+                return ['database', 'capture'];
+            }
+        };
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $registry = NotificationManager::getRegistry();
+        $registry->set('database', $databaseStub);
+        $registry->set('capture', $captureStub);
+
+        try {
+            (new NotificationSender())->sendNow($entity, $notification);
+        } finally {
+            $registry->unload('database');
+            $registry->unload('capture');
+        }
+
+        $this->assertCount(2, $seenIds);
+        $this->assertNotNull($seenIds[0]);
+        $this->assertSame($seenIds[0], $seenIds[1]);
     }
 }

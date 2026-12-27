@@ -14,6 +14,7 @@ use Crustum\Notification\Channel\MailChannel;
 use Crustum\Notification\Message\MailMessage;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
+use Crustum\Notification\NotificationSender;
 
 /**
  * MailChannel Test Case
@@ -363,6 +364,103 @@ class MailChannelTest extends TestCase
 
         $this->assertIsArray($result);
         $this->assertStringContainsString('Object User <object@example.com>', $result['headers']);
+    }
+
+    /**
+     * Anonymous mail delivery works end to end through the real sender.
+     *
+     * @return void
+     */
+    public function testSenderDeliversToAnonymousMailRoute(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()->line('Hello anonymous');
+            }
+        };
+
+        $anonymous = NotificationManager::route('mail', 'anon@example.com');
+        $registry = NotificationManager::getRegistry();
+        $registry->set('mail', $this->channel);
+
+        $responses = [];
+        $sender = new NotificationSender();
+        $sender->getEventManager()->on(
+            'Model.Notification.sent',
+            function ($event) use (&$responses): void {
+                $responses[$event->getData('channel')] = $event->getData('response');
+            },
+        );
+
+        try {
+            $sender->sendNow($anonymous, $notification);
+        } finally {
+            $registry->unload('mail');
+        }
+
+        $this->assertArrayHasKey('mail', $responses);
+        $this->assertIsArray($responses['mail']);
+        $this->assertStringContainsString('anon@example.com', $responses['mail']['headers']);
+        $this->assertStringContainsString('Hello anonymous', $responses['mail']['message']);
+    }
+
+    /**
+     * Each channel of a multi-route anonymous notifiable receives its
+     * own route value during one send.
+     *
+     * @return void
+     */
+    public function testSenderConsumesEachAnonymousRoutePerChannel(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail', 'sms'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()->line('Hello anonymous');
+            }
+        };
+
+        $anonymous = NotificationManager::routes([
+            'mail' => 'anon@example.com',
+            'sms' => 'sms-route-value',
+        ]);
+        $smsChannel = new TestRouteRecordingChannel(['channelName' => 'sms']);
+        $registry = NotificationManager::getRegistry();
+        $registry->set('mail', $this->channel);
+        $registry->set('sms', $smsChannel);
+
+        $responses = [];
+        $sender = new NotificationSender();
+        $sender->getEventManager()->on(
+            'Model.Notification.sent',
+            function ($event) use (&$responses): void {
+                $responses[$event->getData('channel')] = $event->getData('response');
+            },
+        );
+
+        try {
+            $sender->sendNow($anonymous, $notification);
+        } finally {
+            $registry->unload('mail');
+            $registry->unload('sms');
+        }
+
+        $this->assertSame(1, $smsChannel->callCount);
+        $this->assertEquals('sms-route-value', $smsChannel->lastRoute);
+        $this->assertIsArray($responses['mail'] ?? null);
+        $this->assertStringContainsString('anon@example.com', $responses['mail']['headers']);
     }
 
     /**

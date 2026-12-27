@@ -8,24 +8,24 @@
             "homepage": "https://github.com/skie"
         }
     ],
-   "license": "MIT",
+    "license": "MIT",
     "require": {
-        "php": ">=8.1",
-        "cakephp/cakephp": "^5.1",
+        "php": ">=8.2",
+        "cakephp/cakephp": "^5.4",
         "cakephp/authentication": "*",
         "cakephp/authorization": "*",
-        "cakephp/queue": "^2.2||3.x-dev"
+        "cakephp/queue": "3.x-dev"
     },
     "require-dev": {
-        "boundwize/structarmed": "^0.15",
+        "boundwize/structarmed": "~0.20",
         "cakedc/cakephp-phpstan": "^4.3",
         "cakephp/bake": "^3.0",
         "cakephp/cakephp-codesniffer": "^5.3",
         "jasonmccreary/double": "^1.1",
-        "crustum/debug-bar": "dev-main",
+        "crustum/debug-bar": "^1.0",
         "crustum/plugin-manifest": "^1.2",
         "phpstan/phpstan": "^2.3",
-        "phpunit/phpunit": "^10.5.5 || ^11.1.3 || ^12.5.0 | ^13.0",
+        "phpunit/phpunit": "^11.1.3|^12.5.0|^13.0",
         "ratchet/pawl": "^0.4",
         "react/http": "^1.7",
         "rector/rector": "^2.7"

@@ -9,6 +9,7 @@ use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\DatabaseChannel;
+use Crustum\Notification\Message\DatabaseMessage;
 use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
 use RuntimeException;
@@ -238,5 +239,88 @@ class DatabaseChannelTest extends TestCase
 
         $this->assertNotFalse($result);
         $this->assertEquals(['source' => 'toArray'], $result->data);
+    }
+
+    /**
+     * Stored payload carries the preset id and starts unread.
+     *
+     * @return void
+     */
+    public function testSendStoresPresetIdAndUnreadState(): void
+    {
+        $channel = new DatabaseChannel();
+        $notification = new SimpleTestNotification();
+        $notification->setId('123e4567-e89b-12d3-a456-426614174001');
+
+        $entity = new Entity(['id' => 99]);
+        $entity->setSource('Users');
+
+        /** @var \Crustum\Notification\Model\Entity\Notification $result */
+        $result = $channel->send($entity, $notification);
+
+        $this->assertNotFalse($result);
+        $this->assertSame('123e4567-e89b-12d3-a456-426614174001', $result->get('id'));
+        $this->assertNull($result->get('read_at'));
+        $this->assertEquals(['test' => 'data'], $result->data);
+    }
+
+    /**
+     * A DatabaseMessage result stores its data payload, nested values included.
+     *
+     * @return void
+     */
+    public function testSendStoresDatabaseMessageData(): void
+    {
+        $notification = new class extends Notification
+        {
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return array<string>
+             */
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['database'];
+            }
+
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return \Crustum\Notification\Message\DatabaseMessage
+             */
+            public function toDatabase(EntityInterface|AnonymousNotifiable $notifiable): DatabaseMessage
+            {
+                return (new DatabaseMessage())->data([
+                    'message' => 'Hi',
+                    'meta' => ['priority' => 1],
+                ]);
+            }
+        };
+
+        $entity = new Entity(['id' => 99]);
+        $entity->setSource('Users');
+
+        $channel = new DatabaseChannel();
+        /** @var \Crustum\Notification\Model\Entity\Notification $result */
+        $result = $channel->send($entity, $notification);
+
+        $this->assertNotFalse($result);
+        $this->assertEquals(['message' => 'Hi', 'meta' => ['priority' => 1]], $result->data);
+    }
+
+    /**
+     * Anonymous notifiables store nothing and return null.
+     *
+     * @return void
+     */
+    public function testAnonymousSendStoresNothing(): void
+    {
+        $table = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $before = $table->find()->count();
+
+        $channel = new DatabaseChannel();
+        $anonymous = (new AnonymousNotifiable())->route('mail', 'admin@example.com');
+        $result = $channel->send($anonymous, new SimpleTestNotification());
+
+        $this->assertNull($result);
+        $this->assertSame($before, $table->find()->count());
     }
 }

@@ -972,4 +972,50 @@ class NotificationSenderTest extends TestCase
         $this->assertJobQueued(SendQueuedNotificationJob::class);
         $this->assertJobCount(1);
     }
+
+    /**
+     * The notification locale wins over the sender locale when queueing,
+     * matching sendNow precedence.
+     *
+     * @return void
+     */
+    public function testQueuedNotificationLocaleWinsOverSenderLocale(): void
+    {
+        $sender = new NotificationSender('de');
+        $notification = (new TestQueuedDatabaseNotification())->locale('fr');
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->send($entity, $notification);
+
+        $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
+        $this->assertCount(1, $jobs);
+        $queued = unserialize($jobs[0]['data']['notification']);
+        $this->assertInstanceOf(Notification::class, $queued);
+        $this->assertSame('fr', $queued->getLocale());
+    }
+
+    /**
+     * The sender locale is stamped onto queued notifications that carry
+     * no locale of their own.
+     *
+     * @return void
+     */
+    public function testQueuedNotificationInheritsSenderLocaleWhenUnset(): void
+    {
+        $sender = new NotificationSender('de');
+        $notification = new TestQueuedDatabaseNotification();
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->send($entity, $notification);
+
+        $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
+        $this->assertCount(1, $jobs);
+        $queued = unserialize($jobs[0]['data']['notification']);
+        $this->assertInstanceOf(Notification::class, $queued);
+        $this->assertSame('de', $queued->getLocale());
+    }
 }

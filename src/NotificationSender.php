@@ -356,7 +356,7 @@ class NotificationSender
                     $queuedNotification->setId($notificationId);
                 }
 
-                if ($this->locale !== null) {
+                if ($this->locale !== null && !$queuedNotification->getLocale()) {
                     $queuedNotification->locale($this->locale);
                 }
 

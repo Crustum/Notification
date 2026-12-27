@@ -3,9 +3,8 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\TestSuite\Constraint\Notification;
 
-use Cake\Datasource\EntityInterface;
 use Cake\ORM\Locator\LocatorAwareTrait;
-use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\TestSuite\NotifiableKey;
 
 /**
  * NotificationSentTo
@@ -59,25 +58,7 @@ class NotificationSentTo extends NotificationConstraintBase
      */
     protected function getNotifiableKey(object $notifiable): string
     {
-        if ($notifiable instanceof AnonymousNotifiable) {
-            return 'anonymous_' . spl_object_hash($notifiable);
-        }
-
-        if ($notifiable instanceof EntityInterface) {
-            $source = $notifiable->getSource();
-            if ($source !== '' && $source !== '0') {
-                $table = $this->getTableLocator()->get($source);
-                $primaryKey = $table->getPrimaryKey();
-
-                if (is_array($primaryKey)) {
-                    $primaryKey = $primaryKey[0];
-                }
-
-                return (string)$notifiable->get($primaryKey);
-            }
-        }
-
-        return spl_object_hash($notifiable);
+        return NotifiableKey::resolve($notifiable, $this->getTableLocator());
     }
 
     /**

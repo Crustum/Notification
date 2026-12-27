@@ -3,9 +3,13 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\TestSuite;
 
+use Cake\Datasource\EntityInterface;
+use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\NotificationManager;
+use Crustum\Notification\Test\TestCase\Channel\CompositeOwnerTable;
 use Crustum\Notification\TestSuite\NotificationTrait;
+use PHPUnit\Framework\AssertionFailedError;
 use TestApp\Model\Entity\User;
 use TestApp\Model\Table\UsersTable;
 use TestApp\Notification\AdminAlert;
@@ -467,5 +471,97 @@ class NotificationTraitTest extends TestCase
         $this->assertContains('mail', $notification['channels']);
         $this->assertIsBool($notification['queued']);
         $this->assertIsInt($notification['timestamp']);
+    }
+
+    /**
+     * Composite primary keys are matched in full, not truncated to the
+     * first component: owners sharing `tenant_id` must not collide.
+     *
+     * @return void
+     */
+    public function testCompositePrimaryKeyIdentityIsNotTruncated(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CompositeOwners');
+        $locator->setConfig('CompositeOwners', [
+            'className' => CompositeOwnerTable::class,
+        ]);
+
+        try {
+            $first = new Entity(['tenant_id' => 7, 'id' => 9]);
+            $first->setSource('CompositeOwners');
+            $second = new Entity(['tenant_id' => 7, 'id' => 10]);
+            $second->setSource('CompositeOwners');
+
+            NotificationManager::sendNow($first, new PostPublished(1, 'Test'));
+
+            $this->assertCount(1, $this->getNotificationsFor($first, PostPublished::class));
+            $this->assertCount(0, $this->getNotificationsFor($second, PostPublished::class));
+            $this->assertNotificationSentTo($first, PostPublished::class);
+
+            $thrown = null;
+            try {
+                $this->assertNotificationSentTo($second, PostPublished::class);
+            } catch (AssertionFailedError $e) {
+                $thrown = $e;
+            }
+            $this->assertNotNull($thrown, 'Notification to (7, 9) must not match notifiable (7, 10)');
+        } finally {
+            $locator->remove('CompositeOwners');
+        }
+    }
+
+    /**
+     * Expected entity values in notification data also compare composite
+     * primary keys in full.
+     *
+     * @return void
+     */
+    public function testCompositePrimaryKeyInExpectedEntityData(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CompositeOwners');
+        $locator->setConfig('CompositeOwners', [
+            'className' => CompositeOwnerTable::class,
+        ]);
+
+        try {
+            $first = new Entity(['tenant_id' => 7, 'id' => 9]);
+            $first->setSource('CompositeOwners');
+            $second = new Entity(['tenant_id' => 7, 'id' => 10]);
+            $second->setSource('CompositeOwners');
+
+            $withOwner = new class ($first) extends PostPublished
+            {
+                public function __construct(
+                    private readonly EntityInterface $owner,
+                ) {
+                    parent::__construct(1, 'Test');
+                }
+
+                /**
+                 * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+                 * @return array<string, mixed>
+                 */
+                public function toArray($notifiable): array
+                {
+                    return ['owner' => $this->owner];
+                }
+            };
+
+            NotificationManager::sendNow($first, $withOwner);
+
+            $this->assertNotificationSentTo($first, $withOwner::class, '', ['owner' => $first]);
+
+            $thrown = null;
+            try {
+                $this->assertNotificationSentTo($first, $withOwner::class, '', ['owner' => $second]);
+            } catch (AssertionFailedError $e) {
+                $thrown = $e;
+            }
+            $this->assertNotNull($thrown, 'Owner (7, 10) must not match expected data owner (7, 9)');
+        } finally {
+            $locator->remove('CompositeOwners');
+        }
     }
 }

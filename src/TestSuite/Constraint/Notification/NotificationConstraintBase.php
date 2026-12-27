@@ -5,6 +5,7 @@ namespace Crustum\Notification\TestSuite\Constraint\Notification;
 
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use Crustum\Notification\TestSuite\NotifiableKey;
 use Crustum\Notification\TestSuite\TestNotificationSender;
 use PHPUnit\Framework\Constraint\Constraint;
 
@@ -121,18 +122,6 @@ abstract class NotificationConstraintBase extends Constraint
      */
     protected function getEntityKey(EntityInterface $entity): string
     {
-        $source = $entity->getSource();
-        if ($source !== '' && $source !== '0') {
-            $table = $this->getTableLocator()->get($source);
-            $primaryKey = $table->getPrimaryKey();
-
-            if (is_array($primaryKey)) {
-                $primaryKey = $primaryKey[0];
-            }
-
-            return (string)$entity->get($primaryKey);
-        }
-
-        return spl_object_hash($entity);
+        return NotifiableKey::resolve($entity, $this->getTableLocator());
     }
 }

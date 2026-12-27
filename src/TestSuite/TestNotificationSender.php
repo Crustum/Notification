@@ -168,25 +168,7 @@ final class TestNotificationSender extends NotificationSender
      */
     protected function getNotifiableKey(object $notifiable): string
     {
-        if ($notifiable instanceof AnonymousNotifiable) {
-            return 'anonymous_' . spl_object_hash($notifiable);
-        }
-
-        if ($notifiable instanceof EntityInterface) {
-            $source = $notifiable->getSource();
-            if ($source !== '' && $source !== '0') {
-                $table = $this->getTableLocator()->get($source);
-                $primaryKey = $table->getPrimaryKey();
-
-                if (is_array($primaryKey)) {
-                    $primaryKey = $primaryKey[0];
-                }
-
-                return (string)$notifiable->get($primaryKey);
-            }
-        }
-
-        return spl_object_hash($notifiable);
+        return NotifiableKey::resolve($notifiable, $this->getTableLocator());
     }
 
     /**

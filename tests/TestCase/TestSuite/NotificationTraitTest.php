@@ -431,6 +431,60 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * Index-based assertions match the capture at the given position.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentAt(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'First'));
+        $this->Users->notify($user, new AdminAlert('Second'));
+
+        $this->assertNotificationSentAt(0, PostPublished::class);
+        $this->assertNotificationSentAt(1, AdminAlert::class);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentAt(1, PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentAt(5, PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * Index-based sent-to assertions combine position, notifiable and data.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToAt(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'First'));
+        $this->Users->notify($user, new AdminAlert('Second'));
+
+        $this->assertNotificationSentToAt(0, $user, PostPublished::class);
+        $this->assertNotificationSentToAt(1, $user, AdminAlert::class, '', ['message' => 'Second']);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentToAt(0, $user, AdminAlert::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
      * Failure messages name the expected notification and the actual counts.
      *
      * @return void

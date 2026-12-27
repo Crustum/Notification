@@ -148,6 +148,74 @@ class NotificationSenderTest extends TestCase
     }
 
     /**
+     * Notification locale wins over the notifiable preference.
+     *
+     * @return void
+     */
+    public function testSendNowNotificationLocaleWinsOverPreferredLocale(): void
+    {
+        $sender = new NotificationSender();
+
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            public function preferredLocale(): string
+            {
+                return 'es';
+            }
+        };
+        $entity->setSource('Users');
+
+        $capturedLocale = null;
+        $sender->getEventManager()->on('Model.Notification.sending', function () use (&$capturedLocale): void {
+            $capturedLocale = I18n::getLocale();
+        });
+
+        $sender->sendNow($entity, (new TestDatabaseNotification())->locale('fr'));
+
+        $this->assertSame('fr', $capturedLocale);
+    }
+
+    /**
+     * Each notifiable is sent in its own preferred locale.
+     *
+     * @return void
+     */
+    public function testSendNowUsesPerRecipientLocales(): void
+    {
+        $sender = new NotificationSender();
+
+        $makeEntity = function (int $id, string $locale): Entity {
+            $entity = new class (['id' => $id], $locale) extends Entity
+            {
+                /**
+                 * @param array<string, mixed> $props Entity properties
+                 */
+                public function __construct(array $props, private string $preferred)
+                {
+                    parent::__construct($props);
+                }
+
+                public function preferredLocale(): string
+                {
+                    return $this->preferred;
+                }
+            };
+            $entity->setSource('Users');
+
+            return $entity;
+        };
+
+        $capturedLocales = [];
+        $sender->getEventManager()->on('Model.Notification.sending', function () use (&$capturedLocales): void {
+            $capturedLocales[] = I18n::getLocale();
+        });
+
+        $sender->sendNow([$makeEntity(1, 'es'), $makeEntity(2, 'fr')], new TestDatabaseNotification());
+
+        $this->assertSame(['es', 'fr'], $capturedLocales);
+    }
+
+    /**
      * Anonymous notifiables are skipped silently for the database channel.
      *
      * @return void

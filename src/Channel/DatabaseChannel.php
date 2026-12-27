@@ -10,6 +10,7 @@ use Cake\ORM\Table;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
+use RuntimeException;
 
 /**
  * Database Channel
@@ -143,10 +144,38 @@ class DatabaseChannel implements ChannelInterface
     {
         $result = $notification->toDatabase($notifiable);
 
+        return $this->dataFromResult($result);
+    }
+
+    /**
+     * Extract plain data from a data method result.
+     *
+     * @param mixed $result Data method result
+     * @return array<string, mixed>
+     * @throws \RuntimeException When the result carries no readable data
+     */
+    protected function dataFromResult(mixed $result): array
+    {
         if (is_array($result)) {
             return $result;
         }
 
-        return $result->toArray();
+        if (is_object($result)) {
+            if (is_callable([$result, 'toArray'])) {
+                $data = $result->toArray();
+                if (is_array($data)) {
+                    return $data;
+                }
+            }
+
+            $publicProperties = get_object_vars($result);
+            if (isset($publicProperties['data']) && is_array($publicProperties['data'])) {
+                return $publicProperties['data'];
+            }
+        }
+
+        throw new RuntimeException(
+            'Notification data must be an array or an object exposing toArray() or a public data property.',
+        );
     }
 }

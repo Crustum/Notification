@@ -7,9 +7,11 @@ use Cake\Datasource\EntityInterface;
 use Cake\Datasource\FactoryLocator;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
+use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\DatabaseChannel;
 use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
+use RuntimeException;
 
 /**
  * DatabaseChannel Test Case
@@ -117,5 +119,124 @@ class DatabaseChannelTest extends TestCase
         } finally {
             $locator->remove('CompositeOwners');
         }
+    }
+
+    /**
+     * A notification defining neither toDatabase() nor toArray() fails
+     * loudly instead of storing an empty payload.
+     *
+     * @return void
+     */
+    public function testSendThrowsWhenNotificationHasNoDatabaseDataMethods(): void
+    {
+        $notification = new class extends Notification
+        {
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return array<string>
+             */
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['database'];
+            }
+        };
+
+        $entity = new Entity(['id' => 99]);
+        $entity->setSource('Users');
+
+        $channel = new DatabaseChannel();
+
+        $thrown = null;
+        try {
+            $channel->send($entity, $notification);
+        } catch (RuntimeException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown, 'Missing data methods must fail loudly');
+        $this->assertStringContainsString('missing toDatabase / toArray method', $thrown->getMessage());
+    }
+
+    /**
+     * A result object exposing only a public data property is stored.
+     *
+     * @return void
+     */
+    public function testSendReadsPublicDataPropertyFromResultObject(): void
+    {
+        $notification = new class extends Notification
+        {
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return array<string>
+             */
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['database'];
+            }
+
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return object
+             */
+            public function toDatabase(EntityInterface|AnonymousNotifiable $notifiable): object
+            {
+                return new class {
+                    /**
+                     * @var array<string, string>
+                     */
+                    public array $data = ['source' => 'property'];
+                };
+            }
+        };
+
+        $entity = new Entity(['id' => 99]);
+        $entity->setSource('Users');
+
+        $channel = new DatabaseChannel();
+        /** @var \Crustum\Notification\Model\Entity\Notification $result */
+        $result = $channel->send($entity, $notification);
+
+        $this->assertNotFalse($result);
+        $this->assertEquals(['source' => 'property'], $result->data);
+    }
+
+    /**
+     * A notification defining only toArray() stores that data.
+     *
+     * @return void
+     */
+    public function testSendUsesToArrayOnlyNotification(): void
+    {
+        $notification = new class extends Notification
+        {
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return array<string>
+             */
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['database'];
+            }
+
+            /**
+             * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+             * @return array<string, string>
+             */
+            public function toArray(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['source' => 'toArray'];
+            }
+        };
+
+        $entity = new Entity(['id' => 99]);
+        $entity->setSource('Users');
+
+        $channel = new DatabaseChannel();
+        /** @var \Crustum\Notification\Model\Entity\Notification $result */
+        $result = $channel->send($entity, $notification);
+
+        $this->assertNotFalse($result);
+        $this->assertEquals(['source' => 'toArray'], $result->data);
     }
 }

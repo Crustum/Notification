@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Crustum\Notification;
 
 use Cake\Datasource\EntityInterface;
-use Crustum\Notification\Message\DatabaseMessage;
 use Crustum\Notification\Trait\SerializesNotificationTrait;
+use RuntimeException;
 
 /**
  * Notification Base Class
@@ -293,9 +293,9 @@ abstract class Notification
      * Override this method to provide notification data for database storage.
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification
-     * @return \Crustum\Notification\Message\DatabaseMessage|array<string, mixed> Database message or array
+     * @return mixed Database message, array, or object exposing toArray() / a public data property
      */
-    public function toDatabase(EntityInterface|AnonymousNotifiable $notifiable): DatabaseMessage|array
+    public function toDatabase(EntityInterface|AnonymousNotifiable $notifiable): mixed
     {
         return $this->toArray($notifiable);
     }
@@ -307,10 +307,11 @@ abstract class Notification
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification
      * @return array<string, mixed> Notification data
+     * @throws \RuntimeException When neither toDatabase() nor toArray() is defined by the subclass
      */
     public function toArray(EntityInterface|AnonymousNotifiable $notifiable): array
     {
-        return [];
+        throw new RuntimeException('Notification is missing toDatabase / toArray method.');
     }
 
     /**

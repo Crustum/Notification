@@ -191,14 +191,27 @@ final class TestNotificationSender extends NotificationSender
      */
     public static function getNotificationsFor(object $notifiable, string $notificationClass): array
     {
+        return array_filter(
+            self::getNotificationsForNotifiable($notifiable),
+            fn(array $n): bool => $n['notification_class'] === $notificationClass,
+        );
+    }
+
+    /**
+     * Get notifications captured for a specific notifiable, any class
+     *
+     * @param object $notifiable The notifiable entity
+     * @return array<array<string, mixed>>
+     */
+    public static function getNotificationsForNotifiable(object $notifiable): array
+    {
         $notifiableClass = $notifiable::class;
         $notifiableId = (new self())->getNotifiableKey($notifiable);
 
         return array_filter(
             self::$notifications,
             fn(array $n): bool => $n['notifiable_class'] === $notifiableClass &&
-                $n['notifiable_id'] === $notifiableId &&
-                $n['notification_class'] === $notificationClass,
+                $n['notifiable_id'] === $notifiableId,
         );
     }
 

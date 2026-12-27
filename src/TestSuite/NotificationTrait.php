@@ -5,6 +5,7 @@ namespace Crustum\Notification\TestSuite;
 
 use Cake\Datasource\EntityInterface;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\TestSuite\Constraint\Notification\NoNotificationSent;
 use Crustum\Notification\TestSuite\Constraint\Notification\NotificationCount;
@@ -14,6 +15,8 @@ use Crustum\Notification\TestSuite\Constraint\Notification\NotificationSentTimes
 use Crustum\Notification\TestSuite\Constraint\Notification\NotificationSentTo;
 use Crustum\Notification\TestSuite\Constraint\Notification\NotificationSentToChannel;
 use Crustum\Notification\TestSuite\Constraint\Notification\OnDemandNotificationSent;
+use InvalidArgumentException;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 
@@ -138,23 +141,25 @@ trait NotificationTrait
     /**
      * Assert a notification was sent to a specific notifiable
      *
-     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
      * @param string $notificationClass Notification class name
      * @param string $message Optional assertion message
      * @param array<string, mixed>|null $expectedData Optional property => value map the notification must carry
      * @return void
      */
     public function assertNotificationSentTo(
-        EntityInterface|AnonymousNotifiable $notifiable,
+        EntityInterface|AnonymousNotifiable|array $notifiable,
         string $notificationClass,
         string $message = '',
         ?array $expectedData = null,
     ): void {
-        $this->assertThat(
-            ['notifiable' => $notifiable, 'class' => $notificationClass, 'data' => $expectedData],
-            new NotificationSentTo(),
-            $message,
-        );
+        foreach ($this->normalizeNotifiablesForAssertion($notifiable) as $single) {
+            $this->assertThat(
+                ['notifiable' => $single, 'class' => $notificationClass, 'data' => $expectedData],
+                new NotificationSentTo(),
+                $message,
+            );
+        }
     }
 
     /**
@@ -184,23 +189,45 @@ trait NotificationTrait
     /**
      * Assert a notification was not sent to a specific notifiable
      *
-     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
      * @param string $notificationClass Notification class name
      * @param string $message Optional assertion message
      * @param array<string, mixed>|null $expectedData Optional property => value map; only matching sends count
      * @return void
      */
     public function assertNotificationNotSentTo(
-        EntityInterface|AnonymousNotifiable $notifiable,
+        EntityInterface|AnonymousNotifiable|array $notifiable,
         string $notificationClass,
         string $message = '',
         ?array $expectedData = null,
     ): void {
-        $this->assertThat(
-            ['notifiable' => $notifiable, 'class' => $notificationClass, 'data' => $expectedData],
-            $this->logicalNot(new NotificationSentTo()),
-            $message ?: "Notification {$notificationClass} was sent to notifiable unexpectedly",
-        );
+        foreach ($this->normalizeNotifiablesForAssertion($notifiable) as $single) {
+            $this->assertThat(
+                ['notifiable' => $single, 'class' => $notificationClass, 'data' => $expectedData],
+                $this->logicalNot(new NotificationSentTo()),
+                $message ?: "Notification {$notificationClass} was sent to notifiable unexpectedly",
+            );
+        }
+    }
+
+    /**
+     * Assert nothing at all was sent to a specific notifiable
+     *
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
+     * @param string $message Optional assertion message
+     * @return void
+     */
+    public function assertNothingSentTo(
+        EntityInterface|AnonymousNotifiable|array $notifiable,
+        string $message = '',
+    ): void {
+        foreach ($this->normalizeNotifiablesForAssertion($notifiable) as $single) {
+            $this->assertCount(
+                0,
+                TestNotificationSender::getNotificationsForNotifiable($single),
+                $message ?: 'Notifications were sent to notifiable unexpectedly',
+            );
+        }
     }
 
     /**
@@ -257,28 +284,115 @@ trait NotificationTrait
     }
 
     /**
+     * Assert a notification was sent exactly once
+     *
+     * @param string $notificationClass Notification class name
+     * @param string $message Optional assertion message
+     * @return void
+     */
+    public function assertNotificationSentOnce(string $notificationClass, string $message = ''): void
+    {
+        $this->assertNotificationSentTimes($notificationClass, 1, $message);
+    }
+
+    /**
+     * Assert an on-demand notification was sent a specific number of times
+     *
+     * @param string $notificationClass Notification class name
+     * @param int $times Expected number of times
+     * @param string $message Optional assertion message
+     * @return void
+     */
+    public function assertOnDemandNotificationSentTimes(string $notificationClass, int $times, string $message = ''): void
+    {
+        $actualCount = 0;
+        foreach (TestNotificationSender::getOnDemandNotifications() as $capture) {
+            if ($capture['notification_class'] === $notificationClass) {
+                $actualCount++;
+            }
+        }
+
+        $this->assertEquals(
+            $times,
+            $actualCount,
+            $message ?: "Expected {$notificationClass} to be sent on demand {$times} times, but was sent {$actualCount} times",
+        );
+    }
+
+    /**
+     * Assert an on-demand notification was sent exactly once
+     *
+     * @param string $notificationClass Notification class name
+     * @param string $message Optional assertion message
+     * @return void
+     */
+    public function assertOnDemandNotificationSentOnce(string $notificationClass, string $message = ''): void
+    {
+        $this->assertOnDemandNotificationSentTimes($notificationClass, 1, $message);
+    }
+
+    /**
      * Assert a notification was sent to a notifiable a specific number of times
      *
-     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
+     * With an array of notifiables, the expected count is the combined
+     * total across all of them.
+     *
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
      * @param string $notificationClass Notification class name
      * @param int $times Expected number of times
      * @param string $message Optional assertion message
      * @return void
      */
     public function assertNotificationSentToTimes(
-        EntityInterface|AnonymousNotifiable $notifiable,
+        EntityInterface|AnonymousNotifiable|array $notifiable,
         string $notificationClass,
         int $times,
         string $message = '',
     ): void {
-        $notifications = TestNotificationSender::getNotificationsFor($notifiable, $notificationClass);
-        $actualCount = count($notifications);
+        $actualCount = 0;
+        foreach ($this->normalizeNotifiablesForAssertion($notifiable) as $single) {
+            $actualCount += count(TestNotificationSender::getNotificationsFor($single, $notificationClass));
+        }
 
         $this->assertEquals(
             $times,
             $actualCount,
             $message ?: "Expected {$notificationClass} to be sent to notifiable {$times} times, but was sent {$actualCount} times",
         );
+    }
+
+    /**
+     * Assert a notification was sent to a notifiable exactly once
+     *
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
+     * @param string $notificationClass Notification class name
+     * @param string $message Optional assertion message
+     * @return void
+     */
+    public function assertNotificationSentToOnce(
+        EntityInterface|AnonymousNotifiable|array $notifiable,
+        string $notificationClass,
+        string $message = '',
+    ): void {
+        $this->assertNotificationSentToTimes($notifiable, $notificationClass, 1, $message);
+    }
+
+    /**
+     * Normalize a notifiable argument to a non-empty list.
+     *
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
+     * @return array<int, \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable>
+     * @throws \InvalidArgumentException When no notifiable is given
+     */
+    protected function normalizeNotifiablesForAssertion(
+        EntityInterface|AnonymousNotifiable|array $notifiable,
+    ): array {
+        $list = is_array($notifiable) ? array_values($notifiable) : [$notifiable];
+        if ($list === []) {
+            throw new InvalidArgumentException('No notifiable given.');
+        }
+
+        return $list;
     }
 
     /**
@@ -322,6 +436,56 @@ trait NotificationTrait
     public function getNotificationsByClass(string $notificationClass): array
     {
         return TestNotificationSender::getNotificationsByClass($notificationClass);
+    }
+
+    /**
+     * Get captured notification instances of a specific class
+     *
+     * @param string $notificationClass Notification class name
+     * @return array<int, \Crustum\Notification\Notification>
+     */
+    public function getSentNotifications(string $notificationClass): array
+    {
+        $sent = [];
+        foreach (TestNotificationSender::getNotificationsByClass($notificationClass) as $capture) {
+            if ($capture['notification'] instanceof Notification) {
+                $sent[] = $capture['notification'];
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Whether a notification of the given class was captured, optionally
+     * carrying the expected data.
+     *
+     * @param string $notificationClass Notification class name
+     * @param array<string, mixed>|null $expectedData Optional property => value map the notification must carry
+     * @return bool
+     */
+    public function hasSentNotification(string $notificationClass, ?array $expectedData = null): bool
+    {
+        $captures = TestNotificationSender::getNotificationsByClass($notificationClass);
+        if ($captures === []) {
+            return false;
+        }
+
+        if ($expectedData === null) {
+            return true;
+        }
+
+        foreach ($captures as $capture) {
+            try {
+                $this->assertNotificationSentTo($capture['notifiable'], $notificationClass, '', $expectedData);
+
+                return true;
+            } catch (AssertionFailedError) {
+                continue;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -9,6 +9,8 @@ use Cake\TestSuite\TestCase;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Test\TestCase\Channel\CompositeOwnerTable;
 use Crustum\Notification\TestSuite\NotificationTrait;
+use Crustum\Notification\TestSuite\TestNotificationSender;
+use InvalidArgumentException;
 use PHPUnit\Framework\AssertionFailedError;
 use RuntimeException;
 use TestApp\Model\Entity\User;
@@ -695,5 +697,121 @@ class NotificationTraitTest extends TestCase
         } finally {
             $locator->remove('CompositeOwners');
         }
+    }
+
+    /**
+     * assertNothingSentTo passes for untouched notifiables and fails
+     * when anything was sent to the notifiable.
+     *
+     * @return void
+     */
+    public function testAssertNothingSentTo(): void
+    {
+        $user1 = $this->Users->get(1);
+        $user2 = $this->Users->get(2);
+
+        $this->Users->notify($user1, new PostPublished(1, 'Test Post'));
+
+        $this->assertNothingSentTo($user2);
+
+        $thrown = null;
+        try {
+            $this->assertNothingSentTo($user1);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * Once shortcuts require exactly one matching send.
+     *
+     * @return void
+     */
+    public function testAssertSentOnceShortcuts(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'Test Post'));
+
+        $this->assertNotificationSentOnce(PostPublished::class);
+        $this->assertNotificationSentToOnce($user, PostPublished::class);
+
+        $this->Users->notify($user, new PostPublished(2, 'Second Post'));
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentOnce(PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * On-demand times and once assertions count anonymous captures.
+     *
+     * @return void
+     */
+    public function testAssertOnDemandTimesAndOnce(): void
+    {
+        $anonymous = NotificationManager::route('mail', 'admin@example.com');
+
+        $anonymous->notify(new AdminAlert('One'));
+        $this->assertOnDemandNotificationSentOnce(AdminAlert::class);
+
+        $anonymous->notify(new AdminAlert('Two'));
+        $this->assertOnDemandNotificationSentTimes(AdminAlert::class, 2);
+    }
+
+    /**
+     * Array notifiables are supported by the sent-to assertions, and an
+     * empty array is rejected explicitly.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithArrayNotifiables(): void
+    {
+        $user1 = $this->Users->get(1);
+        $user2 = $this->Users->get(2);
+        $user3 = $this->Users->get(3);
+
+        $this->Users->notify($user1, new PostPublished(1, 'First'));
+        $this->Users->notify($user2, new PostPublished(2, 'Second'));
+
+        $this->assertNotificationSentTo([$user1, $user2], PostPublished::class);
+        $this->assertNotificationSentToTimes([$user1, $user2], PostPublished::class, 2);
+        $this->assertNotificationNotSentTo([$user3], PostPublished::class);
+        $this->assertNothingSentTo([$user3]);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentTo([], PostPublished::class);
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+        $this->assertStringContainsString('No notifiable given', $thrown->getMessage());
+    }
+
+    /**
+     * Sent notification instances can be fetched and probed directly.
+     *
+     * @return void
+     */
+    public function testGetSentNotificationsAndHasSentNotification(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $sent = $this->getSentNotifications(PostPublished::class);
+        $this->assertCount(1, $sent);
+        $this->assertInstanceOf(PostPublished::class, $sent[0]);
+
+        $this->assertTrue($this->hasSentNotification(PostPublished::class));
+        $this->assertTrue($this->hasSentNotification(PostPublished::class, ['post_id' => 7]));
+        $this->assertFalse($this->hasSentNotification(PostPublished::class, ['post_id' => 999]));
+        $this->assertFalse($this->hasSentNotification(AdminAlert::class));
+
+        TestNotificationSender::clearNotifications();
     }
 }

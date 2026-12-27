@@ -6,6 +6,7 @@ namespace Crustum\Notification\View\Helper;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\View\Helper;
 use Crustum\Notification\Model\Entity\Notification;
+use Crustum\Notification\Notification as NotificationClass;
 use Throwable;
 
 /**
@@ -46,12 +47,10 @@ class NotificationsHelper extends Helper
      */
     public function getNotificationTitle(Notification $notification): string
     {
-        if (class_exists($notification->type)) {
+        $instance = $this->instantiateNotificationType((string)$notification->type);
+        if ($instance instanceof NotificationClass && method_exists($instance, 'getTitle')) {
             try {
-                $instance = new $notification->type();
-                if (method_exists($instance, 'getTitle')) {
-                    return $instance->getTitle();
-                }
+                return $instance->getTitle();
             } catch (Throwable) {
             }
         }
@@ -130,17 +129,39 @@ class NotificationsHelper extends Helper
      */
     public function getNotificationIcon(Notification $notification): string
     {
-        if (class_exists($notification->type)) {
+        $instance = $this->instantiateNotificationType((string)$notification->type);
+        if ($instance instanceof NotificationClass && method_exists($instance, 'getIcon')) {
             try {
-                $instance = new $notification->type();
-                if (method_exists($instance, 'getIcon')) {
-                    return $instance->getIcon();
-                }
+                return $instance->getIcon();
             } catch (Throwable) {
             }
         }
 
         return $notification->data['icon'] ?? 'bell';
+    }
+
+    /**
+     * Create a notification instance for display-only method calls.
+     *
+     * The stored type comes from notification data, so only notification
+     * subclasses are created. Classes requiring constructor arguments
+     * cannot be instantiated here and yield no instance; callers fall
+     * back to stored data and derived labels.
+     *
+     * @param string $type Notification class name from stored data
+     * @return \Crustum\Notification\Notification|null
+     */
+    protected function instantiateNotificationType(string $type): ?NotificationClass
+    {
+        if (!is_subclass_of($type, NotificationClass::class)) {
+            return null;
+        }
+
+        try {
+            return new $type();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -116,6 +116,24 @@ class NotificationsHelperTest extends TestCase
     }
 
     /**
+     * Classes requiring constructor arguments fall back to the derived
+     * class-name title instead of failing.
+     *
+     * @return void
+     */
+    public function testGetNotificationTitleWithArgumentRequiringClassFallsBack(): void
+    {
+        $notification = new Notification([
+            'type' => TestArgumentNotification::class,
+            'data' => [],
+        ]);
+
+        $result = $this->Helper->getNotificationTitle($notification);
+
+        $this->assertEquals('Test Argument Notification', $result);
+    }
+
+    /**
      * Test getNotificationTitle handles non-existent class gracefully
      *
      * @return void
@@ -262,6 +280,24 @@ class NotificationsHelperTest extends TestCase
         $result = $this->Helper->getNotificationIcon($notification);
 
         $this->assertEquals('custom-icon', $result);
+    }
+
+    /**
+     * Classes requiring constructor arguments fall back to the default
+     * icon instead of failing.
+     *
+     * @return void
+     */
+    public function testGetNotificationIconWithArgumentRequiringClassFallsBack(): void
+    {
+        $notification = new Notification([
+            'type' => TestArgumentNotification::class,
+            'data' => [],
+        ]);
+
+        $result = $this->Helper->getNotificationIcon($notification);
+
+        $this->assertEquals('bell', $result);
     }
 
     /**

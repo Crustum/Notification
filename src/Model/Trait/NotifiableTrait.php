@@ -110,7 +110,7 @@ trait NotifiableTrait
 
         return $notificationsTable->markAsRead(
             $notificationId,
-            $entity->getSource() ?: $this->getRegistryAlias(),
+            $this->getAlias(),
             (string)$entity->get($primaryKey),
         );
     }
@@ -131,7 +131,7 @@ trait NotifiableTrait
         }
 
         return $notificationsTable->markAllAsRead(
-            ($entity->getSource() ?: $this->getRegistryAlias()),
+            $this->getAlias(),
             (string)$entity->get($primaryKey),
         );
     }
@@ -154,7 +154,7 @@ trait NotifiableTrait
 
         /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
         return $notificationsTable
-            ->find('forModel', model: ($entity->getSource() ?: $this->getRegistryAlias()), foreign_key: (string)$entity->get($primaryKey))
+            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
             ->find('unread')
             ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
     }
@@ -177,7 +177,7 @@ trait NotifiableTrait
 
         /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
         return $notificationsTable
-            ->find('forModel', model: ($entity->getSource() ?: $this->getRegistryAlias()), foreign_key: (string)$entity->get($primaryKey))
+            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
             ->find('read')
             ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
     }

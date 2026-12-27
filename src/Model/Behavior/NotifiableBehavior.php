@@ -49,7 +49,7 @@ class NotifiableBehavior extends Behavior
     {
         parent::initialize($config);
 
-        $modelName = $this->_table->getRegistryAlias();
+        $modelName = $this->_table->getAlias();
 
         $this->_table->hasMany('Notifications', [
             'className' => 'Crustum/Notification.Notifications',

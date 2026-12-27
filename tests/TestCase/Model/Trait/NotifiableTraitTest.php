@@ -241,29 +241,6 @@ class NotifiableTraitTest extends TestCase
     }
 
     /**
-     * Read queries scope by the entity source the write path stores.
-     *
-     * @return void
-     */
-    public function testUnreadNotificationsUsesEntitySource(): void
-    {
-        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
-        $notification = $notificationsTable->newEntity([
-            'type' => TestDatabaseNotification::class,
-            'model' => 'users',
-            'foreign_key' => '1',
-            'data' => ['message' => 'Source scoped'],
-        ]);
-        $this->assertNotFalse($notificationsTable->save($notification));
-
-        $user = new Entity(['id' => 1]);
-        $user->setSource('users');
-
-        $unread = $this->Users->unreadNotifications($user);
-        $this->assertSame(1, $unread->count());
-    }
-
-    /**
      * Notifications are ordered latest first.
      *
      * @return void

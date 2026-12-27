@@ -63,28 +63,12 @@ class MailChannel implements ChannelInterface
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
      * @param \Crustum\Notification\Notification $notification The notification
-     * @return array<string> Array of email addresses
+     * @return array<int|string, string> Email addresses, optionally keyed by address with display names
      */
     protected function getRecipients(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): array
     {
         if ($notifiable instanceof AnonymousNotifiable) {
-            $route = $notifiable->routeNotificationFor('mail', $notification);
-            if ($route) {
-                if (is_string($route)) {
-                    return [$route];
-                }
-
-                if (is_array($route)) {
-                    $recipients = [];
-                    foreach ($route as $email => $name) {
-                        $recipients[] = is_numeric($email) ? $name : $email;
-                    }
-
-                    return $recipients;
-                }
-            }
-
-            return [];
+            return $this->normalizeRecipients($notifiable->routeNotificationFor('mail', $notification));
         }
 
         if (is_callable([$notifiable, 'routeNotificationForMail'])) {
@@ -93,7 +77,7 @@ class MailChannel implements ChannelInterface
                 return [];
             }
 
-            return is_array($route) ? $route : [$route];
+            return $this->normalizeRecipients($route);
         }
 
         if (isset($notifiable->email)) {
@@ -104,10 +88,102 @@ class MailChannel implements ChannelInterface
     }
 
     /**
+     * Normalize a routing result to mailer-ready recipients.
+     *
+     * Accepts a single address, a list of addresses or recipient objects,
+     * and `[email => display name]` pairs; recipient objects resolve
+     * through their `email` and `name` values.
+     *
+     * @param mixed $route Routing result
+     * @return array<int|string, string>
+     */
+    protected function normalizeRecipients(mixed $route): array
+    {
+        if (!$route) {
+            return [];
+        }
+
+        $recipients = [];
+        foreach ((array)$route as $key => $value) {
+            $email = null;
+            $name = null;
+
+            if (is_string($key)) {
+                $email = $key;
+                if (is_string($value)) {
+                    $name = $value;
+                } elseif (is_object($value)) {
+                    $email = $this->recipientEmail($value) ?? $key;
+                    $name = $this->recipientName($value);
+                }
+            } elseif (is_string($value)) {
+                $email = $value;
+            } elseif (is_object($value)) {
+                $email = $this->recipientEmail($value);
+                $name = $this->recipientName($value);
+            }
+
+            if ($email === null || $email === '') {
+                continue;
+            }
+
+            if ($name !== null && $name !== '') {
+                $recipients[$email] = $name;
+            } else {
+                $recipients[] = $email;
+            }
+        }
+
+        return $recipients;
+    }
+
+    /**
+     * Resolve the email address carried by a recipient object.
+     *
+     * @param object $recipient Recipient object
+     * @return string|null
+     */
+    protected function recipientEmail(object $recipient): ?string
+    {
+        if ($recipient instanceof EntityInterface) {
+            $email = $recipient->get('email');
+
+            return is_string($email) && $email !== '' ? $email : null;
+        }
+
+        if (isset($recipient->email) && is_string($recipient->email) && $recipient->email !== '') {
+            return $recipient->email;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the display name carried by a recipient object.
+     *
+     * @param object $recipient Recipient object
+     * @return string|null
+     */
+    protected function recipientName(object $recipient): ?string
+    {
+        if ($recipient instanceof EntityInterface) {
+            $name = $recipient->get('name');
+
+            return is_string($name) && $name !== '' ? $name : null;
+        }
+
+        if (isset($recipient->name) && is_string($recipient->name) && $recipient->name !== '') {
+            return $recipient->name;
+        }
+
+        return null;
+    }
+
+    /**
      * Send the email message
      *
      * @param \Crustum\Notification\Message\MailMessage|string $message The message
-     * @param array<string> $recipients Recipient email addresses
+     * @param array<int|string, string> $recipients Recipient email addresses
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
      * @return array<string, string> Email send result
      */

@@ -13,6 +13,7 @@ use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\MailChannel;
 use Crustum\Notification\Message\MailMessage;
 use Crustum\Notification\Notification;
+use Crustum\Notification\NotificationManager;
 
 /**
  * MailChannel Test Case
@@ -308,6 +309,60 @@ class MailChannelTest extends TestCase
         $result = $this->channel->send($notifiable, new TestMailNotification());
 
         $this->assertNull($result);
+    }
+
+    /**
+     * Anonymous associative routes keep their display names.
+     *
+     * @return void
+     */
+    public function testAnonymousRoutePreservesDisplayName(): void
+    {
+        $anonymous = NotificationManager::route('mail', ['admin@example.com' => 'Admin User']);
+
+        $result = $this->channel->send($anonymous, new TestMailNotification());
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Admin User <admin@example.com>', $result['headers']);
+    }
+
+    /**
+     * Object recipients resolve through their email and name properties.
+     *
+     * @return void
+     */
+    public function testObjectRecipientFromRoutingMethod(): void
+    {
+        $recipient = new class {
+            public string $email = 'object@example.com';
+
+            public string $name = 'Object User';
+        };
+        $notifiable = new class (['email' => 'fallback@example.com'], $recipient) extends Entity
+        {
+            /**
+             * @param array<string, mixed> $data Entity data
+             * @param object $recipient Recipient object
+             */
+            public function __construct(array $data, protected object $recipient)
+            {
+                parent::__construct($data);
+            }
+
+            /**
+             * @return array<int, object>
+             */
+            public function routeNotificationForMail(?Notification $notification = null): array
+            {
+                return [$this->recipient];
+            }
+        };
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, new TestMailNotification());
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Object User <object@example.com>', $result['headers']);
     }
 
     /**

@@ -163,6 +163,35 @@ return [
                 'null' => false,
             ],
         ],
+        'indexes' => [
+            'idx_notifiable' => [
+                'type' => 'index',
+                'columns' => [
+                    'model',
+                    'foreign_key',
+                    'created',
+                ],
+            ],
+            'idx_model_created' => [
+                'type' => 'index',
+                'columns' => [
+                    'model',
+                    'created',
+                ],
+            ],
+            'idx_type' => [
+                'type' => 'index',
+                'columns' => [
+                    'type',
+                ],
+            ],
+            'idx_read_at' => [
+                'type' => 'index',
+                'columns' => [
+                    'read_at',
+                ],
+            ],
+        ],
         'constraints' => [
             'primary' => [
                 'type' => 'primary',

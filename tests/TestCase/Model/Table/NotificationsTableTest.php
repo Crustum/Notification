@@ -262,4 +262,20 @@ class NotificationsTableTest extends TestCase
         $this->assertFalse($this->Notifications->markAsRead($missingId, 'Users', '1'));
         $this->assertFalse($this->Notifications->markAsUnread($missingId, 'Users', '1'));
     }
+
+    /**
+     * The notifications schema carries the owner lookup indexes, matching
+     * the shipped migration.
+     *
+     * @return void
+     */
+    public function testNotificationsSchemaHasOwnerIndexes(): void
+    {
+        $schema = $this->Notifications->getSchema();
+
+        $this->assertContains('idx_notifiable', $schema->indexes());
+        $index = $schema->getIndex('idx_notifiable');
+        $this->assertNotNull($index);
+        $this->assertEquals(['model', 'foreign_key', 'created'], $index['columns']);
+    }
 }

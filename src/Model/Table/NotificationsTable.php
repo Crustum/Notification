@@ -198,8 +198,10 @@ class NotificationsTable extends Table
      */
     public function markManyAsRead(array $ids): int
     {
+        $now = new DateTime();
+
         return $this->updateAll(
-            ['read_at' => new DateTime()],
+            ['read_at' => $now, 'modified' => $now],
             [
                 'id IN' => $ids,
                 'read_at IS' => null,
@@ -216,7 +218,7 @@ class NotificationsTable extends Table
     public function markManyAsUnread(array $ids): int
     {
         return $this->updateAll(
-            ['read_at' => null],
+            ['read_at' => null, 'modified' => new DateTime()],
             [
                 'id IN' => $ids,
                 'read_at IS NOT' => null,
@@ -233,8 +235,10 @@ class NotificationsTable extends Table
      */
     public function markAllAsRead(string $model, string $foreignKey): int
     {
+        $now = new DateTime();
+
         return $this->updateAll(
-            ['read_at' => new DateTime()],
+            ['read_at' => $now, 'modified' => $now],
             [
                 'model' => $model,
                 'foreign_key' => $foreignKey,
@@ -253,7 +257,7 @@ class NotificationsTable extends Table
     public function markAllAsUnread(string $model, string $foreignKey): int
     {
         return $this->updateAll(
-            ['read_at' => null],
+            ['read_at' => null, 'modified' => new DateTime()],
             [
                 'model' => $model,
                 'foreign_key' => $foreignKey,

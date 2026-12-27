@@ -309,6 +309,30 @@ class NotificationsTableTest extends TestCase
     }
 
     /**
+     * Bulk marking bumps the modified timestamp like the single save path.
+     *
+     * @return void
+     */
+    public function testBulkMarkingBumpsModified(): void
+    {
+        $unreadId = 'b2222222-2222-4222-8222-222222222222';
+        $originalModified = $this->Notifications->get($unreadId)->get('modified');
+
+        $this->Notifications->markManyAsRead([$unreadId]);
+
+        $afterMany = $this->Notifications->get($unreadId);
+        $this->assertNotEquals($originalModified, $afterMany->get('modified'));
+
+        $readId = 'a1111111-1111-4111-8111-111111111111';
+        $originalModified = $this->Notifications->get($readId)->get('modified');
+
+        $this->Notifications->markAllAsUnread('Users', 'user-uuid-1');
+
+        $afterAll = $this->Notifications->get($readId);
+        $this->assertNotEquals($originalModified, $afterAll->get('modified'));
+    }
+
+    /**
      * The notifications schema carries the owner lookup indexes, matching
      * the shipped migration.
      *

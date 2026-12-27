@@ -11,6 +11,7 @@ use Cake\Queue\TestSuite\QueueTrait as TestQueueTrait;
 use Cake\Queue\TestSuite\TestQueueClient;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
 use Crustum\Notification\NotificationManager;
@@ -295,6 +296,30 @@ class NotificationSenderTest extends TestCase
 
         $this->assertInstanceOf(PersistenceFailedException::class, $thrown);
         $this->assertSame(['failed'], $fired);
+    }
+
+    /**
+     * Sender dispatches typed event objects under the unchanged names.
+     *
+     * @return void
+     */
+    public function testSendNowDispatchesTypedSendingEventWithSenderSubject(): void
+    {
+        $sender = new NotificationSender();
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $captured = null;
+        $sender->getEventManager()->on('Model.Notification.sending', function ($event) use (&$captured): void {
+            $captured = $event;
+        });
+
+        $sender->sendNow($entity, new TestDatabaseNotification());
+
+        $this->assertInstanceOf(NotificationSendingEvent::class, $captured);
+        $this->assertSame('Model.Notification.sending', $captured->getName());
+        $this->assertSame($sender, $captured->getSubject());
+        $this->assertSame($entity, $captured->getNotifiable());
     }
 
     /**

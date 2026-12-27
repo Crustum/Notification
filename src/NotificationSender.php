@@ -10,6 +10,10 @@ use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\Queue\QueueManager;
 use Cake\Utility\Inflector;
 use Cake\Utility\Text;
+use Crustum\Notification\Event\NotificationFailedEvent;
+use Crustum\Notification\Event\NotificationSendingEvent;
+use Crustum\Notification\Event\NotificationSentEvent;
+use Crustum\Notification\Event\NotificationSkippedEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
 use Throwable;
@@ -169,11 +173,9 @@ class NotificationSender
         }
 
         if (!$this->shouldSendNotification($notifiable, $notification, $channel)) {
-            $this->dispatchEvent('Model.Notification.skipped', [
-                'notifiable' => $notifiable,
-                'notification' => $notification,
-                'channel' => $channel,
-            ]);
+            $this->getEventManager()->dispatch(
+                new NotificationSkippedEvent($notifiable, $notification, $channel, $this),
+            );
 
             return null;
         }
@@ -183,12 +185,9 @@ class NotificationSender
             $response = $channelInstance->send($notifiable, $notification);
         } catch (Throwable $throwable) {
             if (!$this->failedEventWasDispatched) {
-                $this->dispatchEvent('Model.Notification.failed', [
-                    'notifiable' => $notifiable,
-                    'notification' => $notification,
-                    'channel' => $channel,
-                    'exception' => $throwable,
-                ]);
+                $this->getEventManager()->dispatch(
+                    new NotificationFailedEvent($notifiable, $notification, $channel, $throwable, $this),
+                );
             }
 
             throw $throwable;
@@ -200,12 +199,9 @@ class NotificationSender
             $notification->afterSending($notifiable, $channel, $response);
         }
 
-        $this->dispatchEvent('Model.Notification.sent', [
-            'notifiable' => $notifiable,
-            'notification' => $notification,
-            'channel' => $channel,
-            'response' => $response,
-        ]);
+        $this->getEventManager()->dispatch(
+            new NotificationSentEvent($notifiable, $notification, $channel, $response, $this),
+        );
 
         return $response;
     }
@@ -224,11 +220,8 @@ class NotificationSender
             return false;
         }
 
-        $event = $this->dispatchEvent('Model.Notification.sending', [
-            'notifiable' => $notifiable,
-            'notification' => $notification,
-            'channel' => $channel,
-        ]);
+        $event = new NotificationSendingEvent($notifiable, $notification, $channel, $this);
+        $this->getEventManager()->dispatch($event);
 
         if ($event->isStopped() || $event->getResult() === false) {
             return false;

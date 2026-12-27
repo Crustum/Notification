@@ -53,7 +53,7 @@ final class TestNotificationSender extends NotificationSender
         $notifiables = $this->formatNotifiables($notifiables);
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $notification->via($notifiable);
+            $viaChannels = $this->filterChannels($notification, $notifiable, $notification->via($notifiable));
 
             if ($viaChannels === []) {
                 continue;
@@ -66,7 +66,7 @@ final class TestNotificationSender extends NotificationSender
                 'notification' => clone $notification,
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
-                'locale' => $this->locale,
+                'locale' => $this->preferredLocale($notifiable, $notification),
                 'timestamp' => time(),
                 'queued' => $notification instanceof ShouldQueueInterface,
             ];
@@ -88,7 +88,7 @@ final class TestNotificationSender extends NotificationSender
         $notifiables = $this->formatNotifiables($notifiables);
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $channels ?: $notification->via($notifiable);
+            $viaChannels = $this->filterChannels($notification, $notifiable, $channels ?: $notification->via($notifiable));
 
             if ($viaChannels === []) {
                 continue;
@@ -101,11 +101,27 @@ final class TestNotificationSender extends NotificationSender
                 'notification' => clone $notification,
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
-                'locale' => $this->locale,
+                'locale' => $this->preferredLocale($notifiable, $notification),
                 'timestamp' => time(),
                 'queued' => false,
             ];
         }
+    }
+
+    /**
+     * Drop channels vetoed by the notification's shouldSend() check.
+     *
+     * @param \Crustum\Notification\Notification $notification The notification instance
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
+     * @param array<string> $channels Candidate channels
+     * @return array<string>
+     */
+    protected function filterChannels(Notification $notification, EntityInterface|AnonymousNotifiable $notifiable, array $channels): array
+    {
+        return array_values(array_filter(
+            $channels,
+            fn(string $channel): bool => $notification->shouldSend($notifiable, $channel),
+        ));
     }
 
     /**

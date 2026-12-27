@@ -6,6 +6,7 @@ namespace Crustum\Notification\Test\TestCase\TestSuite;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\TestSuite\TestNotificationSender;
+use TestApp\Model\Entity\User;
 use TestApp\Model\Table\UsersTable;
 use TestApp\Notification\PostPublished;
 
@@ -86,6 +87,75 @@ class TestNotificationSenderTest extends TestCase
 
         $this->assertCount(1, $notifications);
         $this->assertEquals(PostPublished::class, $notifications[0]['notification_class']);
+    }
+
+    /**
+     * Channels vetoed by shouldSend() are not captured.
+     *
+     * @return void
+     */
+    public function testSendFiltersChannelsVetoedByShouldSend(): void
+    {
+        $user = $this->Users->get(1);
+
+        $partial = new class (1, 'Test') extends PostPublished
+        {
+            public function shouldSend($notifiable, string $channel): bool
+            {
+                return $channel !== 'database';
+            }
+        };
+        $this->Users->notify($user, $partial);
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertSame(['mail'], $notifications[0]['channels']);
+
+        TestNotificationSender::clearNotifications();
+
+        $vetoed = new class (1, 'Test') extends PostPublished
+        {
+            public function shouldSend($notifiable, string $channel): bool
+            {
+                return false;
+            }
+        };
+        $this->Users->notify($user, $vetoed);
+
+        $this->assertCount(0, TestNotificationSender::getNotifications());
+    }
+
+    /**
+     * Captured locale follows notification and notifiable preference.
+     *
+     * @return void
+     */
+    public function testCaptureUsesNotificationAndPreferredLocale(): void
+    {
+        $user = $this->Users->get(1);
+
+        $this->Users->notify($user, (new PostPublished(1, 'Test'))->locale('fr'));
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertSame('fr', $notifications[0]['locale']);
+
+        TestNotificationSender::clearNotifications();
+
+        $preferred = new class (['id' => 1]) extends User
+        {
+            public function preferredLocale(): string
+            {
+                return 'es';
+            }
+        };
+        $preferred->setSource('Users');
+
+        $this->Users->notify($preferred, new PostPublished(1, 'Test'));
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertSame('es', $notifications[0]['locale']);
     }
 
     /**

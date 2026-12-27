@@ -140,8 +140,8 @@ class NotificationTraitTest extends TestCase
     /**
      * Test assertNotificationSentTo with expected data
      *
-     * Ports the upstream `assertSentTo` data-array documentation: all
-     * specified properties must match with strict equality.
+     * Covers the `assertSentTo` data-array form: all specified
+     * properties must match with strict equality.
      *
      * @return void
      */

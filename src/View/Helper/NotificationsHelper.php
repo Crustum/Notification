@@ -7,6 +7,7 @@ use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\View\Helper;
 use Crustum\Notification\Model\Entity\Notification;
 use Crustum\Notification\Notification as NotificationClass;
+use Stringable;
 use Throwable;
 
 /**
@@ -186,14 +187,34 @@ class NotificationsHelper extends Helper
                 continue;
             }
 
-            $label = __(ucfirst(str_replace('_', ' ', $key)));
+            $label = __(ucfirst(str_replace('_', ' ', (string)$key)));
             $output .= sprintf(
                 '<dt>%s</dt><dd>%s</dd>',
                 h($label),
-                h($value),
+                $this->formatDataValue($value),
             );
         }
 
         return $output . '</dl>';
+    }
+
+    /**
+     * Format a single notification data value for display.
+     *
+     * Scalars and stringable objects escape as-is; arrays and other
+     * objects render as JSON instead of degrading to "Array".
+     *
+     * @param mixed $value Data value
+     * @return string
+     */
+    protected function formatDataValue(mixed $value): string
+    {
+        if ($value === null || is_scalar($value) || $value instanceof Stringable) {
+            return h((string)($value ?? ''));
+        }
+
+        $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return h($encoded === false ? '' : $encoded);
     }
 }

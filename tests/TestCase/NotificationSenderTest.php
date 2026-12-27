@@ -15,6 +15,7 @@ use Cake\Queue\TestSuite\TestQueueClient;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\ChannelInterface;
+use Crustum\Notification\Channel\MailChannel;
 use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
@@ -716,6 +717,33 @@ class NotificationSenderTest extends TestCase
         $result = $sender->getRoutingInfo($entity, 'mail');
 
         $this->assertEquals('test@example.com', $result);
+    }
+
+    /**
+     * Class-string, hyphenated and enum channel references all resolve
+     * to the same routing method.
+     *
+     * @return void
+     */
+    public function testGetRoutingInfoResolvesChannelForms(): void
+    {
+        $sender = new NotificationSender();
+        $entity = new class extends Entity {
+            public function routeNotificationForMail(): string
+            {
+                return 'test@example.com';
+            }
+
+            public function routeNotificationForTestChannel(): string
+            {
+                return 'routed-target';
+            }
+        };
+
+        $this->assertEquals('test@example.com', $sender->getRoutingInfo($entity, MailChannel::class));
+        $this->assertEquals('test@example.com', $sender->getRoutingInfo($entity, TestChannelName::Mail));
+        $this->assertEquals('routed-target', $sender->getRoutingInfo($entity, 'test-channel'));
+        $this->assertEquals('routed-target', $sender->getRoutingInfo($entity, 'test_channel'));
     }
 
     /**

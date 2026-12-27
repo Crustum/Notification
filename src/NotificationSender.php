@@ -13,6 +13,7 @@ use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\Queue\QueueManager;
 use Cake\Utility\Inflector;
 use Cake\Utility\Text;
+use Crustum\Notification\Channel\ChannelInterface;
 use Crustum\Notification\Event\NotificationFailedEvent;
 use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Event\NotificationSentEvent;
@@ -459,22 +460,51 @@ class NotificationSender
      * - twilio → routeNotificationForTwilio()
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
-     * @param string $channel The channel name
+     * @param \UnitEnum|string $channel The channel name, enum case, or channel class name
      * @param \Crustum\Notification\Notification|null $notification The notification instance, when available
      * @return mixed The routing information, or null if not available
      */
-    public function getRoutingInfo(EntityInterface|AnonymousNotifiable $notifiable, string $channel, ?Notification $notification = null): mixed
+    public function getRoutingInfo(EntityInterface|AnonymousNotifiable $notifiable, UnitEnum|string $channel, ?Notification $notification = null): mixed
     {
+        $channelName = $this->normalizeRoutingChannelName($channel);
+
         if ($notifiable instanceof AnonymousNotifiable) {
-            return $notifiable->routeNotificationFor($channel, $notification);
+            return $notifiable->routeNotificationFor($channelName, $notification);
         }
 
-        $method = 'routeNotificationFor' . Inflector::camelize($channel);
+        $method = 'routeNotificationFor' . Inflector::camelize(str_replace('-', '_', $channelName));
 
         if (is_callable([$notifiable, $method])) {
             return $notifiable->{$method}($notification);
         }
 
         return null;
+    }
+
+    /**
+     * Normalize a channel reference to its channel name.
+     *
+     * Enum cases resolve to their value or name, and channel class
+     * names to the name the manager registers them under.
+     *
+     * @param \UnitEnum|string $channel Channel reference
+     * @return string
+     */
+    protected function normalizeRoutingChannelName(UnitEnum|string $channel): string
+    {
+        if ($channel instanceof BackedEnum) {
+            return (string)$channel->value;
+        }
+        if ($channel instanceof UnitEnum) {
+            return $channel->name;
+        }
+        if (class_exists($channel) && is_subclass_of($channel, ChannelInterface::class)) {
+            $parts = explode('\\', $channel);
+            $shortName = end($parts);
+
+            return strtolower(str_replace('Channel', '', $shortName));
+        }
+
+        return $channel;
     }
 }

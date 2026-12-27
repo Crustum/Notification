@@ -143,6 +143,23 @@ trait NotifiableTrait
     }
 
     /**
+     * Mark all notifications as unread for this entity
+     *
+     * @param \Cake\Datasource\EntityInterface $entity The entity
+     * @return int Number of notifications marked as unread
+     */
+    public function markAllNotificationsAsUnread(EntityInterface $entity): int
+    {
+        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
+        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
+
+        return $notificationsTable->markAllAsUnread(
+            $this->getAlias(),
+            $this->ownerForeignKey($entity),
+        );
+    }
+
+    /**
      * Get unread notifications query for this entity
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity

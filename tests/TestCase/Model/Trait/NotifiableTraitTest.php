@@ -400,6 +400,37 @@ class NotifiableTraitTest extends TestCase
     }
 
     /**
+     * Test markAllNotificationsAsUnread marks all notifications as unread
+     *
+     * @return void
+     */
+    public function testMarkAllNotificationsAsUnread(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+
+        foreach (['Test 1', 'Test 2'] as $message) {
+            $notification = $notificationsTable->newEntity([
+                'type' => TestDatabaseNotification::class,
+                'model' => 'Users',
+                'foreign_key' => '1',
+                'data' => ['message' => $message],
+                'read_at' => '2026-01-01 10:00:00',
+            ]);
+            $saved = $notificationsTable->save($notification);
+            $this->assertNotFalse($saved, 'Notification should be saved');
+        }
+
+        $user = new Entity(['id' => 1]);
+        $count = $this->Users->markAllNotificationsAsUnread($user);
+
+        $this->assertGreaterThanOrEqual(2, $count);
+        $readCount = $notificationsTable->find()
+            ->where(['model' => 'Users', 'foreign_key' => '1', 'read_at IS NOT' => null])
+            ->count();
+        $this->assertEquals(0, $readCount);
+    }
+
+    /**
      * Test unreadNotifications returns query for unread notifications
      *
      * @return void

@@ -207,6 +207,51 @@ class NotificationsTableTest extends TestCase
     }
 
     /**
+     * Test markManyAsUnread marks multiple notifications as unread
+     *
+     * @return void
+     */
+    public function testMarkManyAsUnread(): void
+    {
+        $notifications = $this->Notifications->find('read')->all();
+        $ids = $notifications->extract('id')->toArray();
+        $this->assertNotEmpty($ids);
+
+        $count = $this->Notifications->markManyAsUnread($ids);
+
+        $this->assertEquals(count($ids), $count);
+
+        foreach ($ids as $id) {
+            /** @var \Crustum\Notification\Model\Entity\Notification $notification */
+            $notification = $this->Notifications->get($id);
+            $this->assertNull($notification->read_at);
+        }
+    }
+
+    /**
+     * Test markAllAsUnread marks all for specific entity as unread
+     *
+     * @return void
+     */
+    public function testMarkAllAsUnread(): void
+    {
+        $readBefore = $this->Notifications
+            ->find('forModel', model: 'Users', foreign_key: 'user-uuid-1')
+            ->find('read')
+            ->count();
+        $this->assertGreaterThan(0, $readBefore);
+
+        $count = $this->Notifications->markAllAsUnread('Users', 'user-uuid-1');
+
+        $this->assertEquals($readBefore, $count);
+        $readAfter = $this->Notifications
+            ->find('forModel', model: 'Users', foreign_key: 'user-uuid-1')
+            ->find('read')
+            ->count();
+        $this->assertEquals(0, $readAfter);
+    }
+
+    /**
      * Test markAsUnread marks notification as unread
      *
      * @return void

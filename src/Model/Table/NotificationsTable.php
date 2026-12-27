@@ -208,6 +208,23 @@ class NotificationsTable extends Table
     }
 
     /**
+     * Mark multiple notifications as unread
+     *
+     * @param array<string> $ids Array of notification IDs
+     * @return int Number of notifications marked as unread
+     */
+    public function markManyAsUnread(array $ids): int
+    {
+        return $this->updateAll(
+            ['read_at' => null],
+            [
+                'id IN' => $ids,
+                'read_at IS NOT' => null,
+            ],
+        );
+    }
+
+    /**
      * Mark all notifications as read for a specific entity
      *
      * @param string $model Model name (e.g., "Users")
@@ -222,6 +239,25 @@ class NotificationsTable extends Table
                 'model' => $model,
                 'foreign_key' => $foreignKey,
                 'read_at IS' => null,
+            ],
+        );
+    }
+
+    /**
+     * Mark all notifications as unread for a specific entity
+     *
+     * @param string $model Model name (e.g., "Users")
+     * @param string $foreignKey Entity ID
+     * @return int Number of notifications marked as unread
+     */
+    public function markAllAsUnread(string $model, string $foreignKey): int
+    {
+        return $this->updateAll(
+            ['read_at' => null],
+            [
+                'model' => $model,
+                'foreign_key' => $foreignKey,
+                'read_at IS NOT' => null,
             ],
         );
     }

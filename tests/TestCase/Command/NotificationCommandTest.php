@@ -296,4 +296,50 @@ class NotificationCommandTest extends TestCase
             }
         }
     }
+
+    /**
+     * Unknown channels are warned about and excluded from generation.
+     *
+     * @return void
+     */
+    public function testExecuteSkipsUnknownChannelsWithWarning(): void
+    {
+        $command = new NotificationCommand();
+        $args = new Arguments(['BakeE2eProbe'], ['channels' => 'bogus,mail'], []);
+        $errFile = tempnam(sys_get_temp_dir(), 'bakeerr');
+        $this->assertIsString($errFile);
+        $io = new ConsoleIo(
+            new ConsoleOutput('php://memory'),
+            new ConsoleOutput('file://' . $errFile),
+        );
+
+        $file = APP . 'Notification' . DS . 'BakeE2eProbeNotification.php';
+        $addedBake = false;
+
+        try {
+            if (!Plugin::isLoaded('Bake')) {
+                Plugin::getCollection()->add(new BakePlugin());
+                $addedBake = true;
+            }
+
+            $result = $command->execute($args, $io);
+
+            $this->assertEquals(NotificationCommand::CODE_SUCCESS, $result);
+            $this->assertFileExists($file);
+            $content = (string)file_get_contents($file);
+            $this->assertStringContainsString("return ['mail'];", $content);
+            $this->assertStringNotContainsString('bogus', $content);
+            $this->assertStringContainsString('bogus', (string)file_get_contents($errFile));
+        } finally {
+            if (is_file($file)) {
+                unlink($file);
+            }
+            if ($addedBake) {
+                Plugin::getCollection()->remove('Bake');
+            }
+            if (is_file($errFile)) {
+                unlink($errFile);
+            }
+        }
+    }
 }

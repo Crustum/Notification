@@ -299,6 +299,95 @@ class MailChannelTest extends TestCase
     }
 
     /**
+     * Explicit from, subject and recipients reach the mailer message.
+     *
+     * @return void
+     */
+    public function testSendPreservesFromSubjectAndRecipients(): void
+    {
+        TransportFactory::drop('test');
+        TransportFactory::setConfig('test', [
+            'className' => CountingDebugTransport::class,
+        ]);
+        $transport = TransportFactory::get('test');
+        $this->assertInstanceOf(CountingDebugTransport::class, $transport);
+
+        $notifiable = new Entity([
+            'email' => 'user@example.com',
+            'name' => 'Test User',
+        ]);
+        $notifiable->setSource('Users');
+
+        $this->channel->send($notifiable, new TestComplexMailNotification());
+
+        $message = $transport->lastMessage;
+        $this->assertInstanceOf(Message::class, $message);
+        $this->assertSame(['sender@example.com' => 'Sender Name'], $message->getFrom());
+        $this->assertSame('Complex Notification', $message->getSubject());
+        $this->assertArrayHasKey('user@example.com', $message->getTo());
+    }
+
+    /**
+     * Default template rendering includes greeting and lines.
+     *
+     * @return void
+     */
+    public function testSendRendersGreetingAndLines(): void
+    {
+        $notifiable = new Entity([
+            'email' => 'user@example.com',
+            'name' => 'Test User',
+        ]);
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, new TestMailNotification());
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Subject: Test Notification', $result['headers']);
+        $this->assertStringContainsString('Hello!', $result['message']);
+        $this->assertStringContainsString('This is a test notification.', $result['message']);
+    }
+
+    /**
+     * Custom view receives its view data.
+     *
+     * @return void
+     */
+    public function testSendCustomViewReceivesViewData(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()
+                    ->view('Crustum/Notification.notification', [
+                        'level' => 'info',
+                        'greeting' => 'Custom hello',
+                        'introLines' => ['Custom line'],
+                        'actionText' => null,
+                        'actionUrl' => null,
+                        'outroLines' => [],
+                        'salutation' => null,
+                    ]);
+            }
+        };
+
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, $notification);
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Custom hello', $result['message']);
+        $this->assertStringContainsString('Custom line', $result['message']);
+    }
+
+    /**
      * Test configureMailer with full MailMessage
      *
      * @return void

@@ -415,6 +415,22 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * Expected data may be passed as the third argument, while the
+     * string message form keeps working.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithDataAsThirdArgument(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(5, 'Five'));
+
+        $this->assertNotificationSentTo($user, PostPublished::class, ['post_id' => 5]);
+        $this->assertNotificationSentTo($user, PostPublished::class, 'custom message', ['post_id' => 5]);
+        $this->assertNotificationNotSentTo($user, PostPublished::class, ['post_id' => 999]);
+    }
+
+    /**
      * Test getNotifications
      *
      * @return void

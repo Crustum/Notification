@@ -474,23 +474,31 @@ class NotificationSenderTest extends TestCase
         $entity = new Entity(['id' => 1]);
         $entity->setSource('Users');
 
-        NotificationManager::drop('database');
-        NotificationManager::setConfig('database', [
-            'className' => 'NonExistentChannel',
+        NotificationManager::drop('sms');
+        NotificationManager::setConfig('sms', [
+            'className' => TestThrowingChannel::class,
         ]);
 
-        $eventFired = false;
-        $exceptionCaught = null;
-        $sender->getEventManager()->on('Model.Notification.failed', function ($event) use (&$eventFired, &$exceptionCaught): void {
-            $eventFired = true;
-            $exceptionCaught = $event->getData('exception');
-        });
-
         try {
-            $sender->sendNow($entity, $notification);
-        } catch (Throwable) {
+            $eventFired = false;
+            $exceptionCaught = null;
+            $sender->getEventManager()->on('Model.Notification.failed', function ($event) use (&$eventFired, &$exceptionCaught): void {
+                $eventFired = true;
+                $exceptionCaught = $event->getData('exception');
+            });
+
+            $thrown = null;
+            try {
+                $sender->sendNow($entity, $notification, ['sms']);
+            } catch (Throwable $e) {
+                $thrown = $e;
+            }
+
+            $this->assertNotNull($thrown, 'sendNow should have rethrown the channel exception');
             $this->assertTrue($eventFired, 'Failed event should have been dispatched');
             $this->assertNotNull($exceptionCaught, 'Exception should have been caught in event');
+        } finally {
+            NotificationManager::drop('sms');
         }
     }
 

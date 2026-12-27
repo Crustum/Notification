@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Message;
 
+use Cake\Routing\Router;
+
 /**
  * Payload Trait
  *
@@ -50,11 +52,11 @@ trait PayloadTrait
     /**
      * Set the action URL
      *
-     * @param string $url Action URL
+     * @param array<array-key, mixed>|string $url Target URL or routing array
      */
-    public function actionUrl(string $url): static
+    public function actionUrl(array|string $url): static
     {
-        $this->data['action_url'] = $url;
+        $this->data['action_url'] = is_array($url) ? Router::url($url, true) : $url;
 
         return $this;
     }

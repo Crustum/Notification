@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Message;
 
+use Cake\Routing\Router;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Message\Action;
 use Crustum\Notification\Message\DatabaseMessage;
@@ -72,6 +73,25 @@ class PayloadTraitTest extends TestCase
         $data = $message->getData();
 
         $this->assertEquals('/posts/123', $data['action_url']);
+    }
+
+    /**
+     * Test actionUrl with a routing array
+     *
+     * @return void
+     */
+    public function testActionUrlWithArray(): void
+    {
+        Router::reload();
+        $builder = Router::createRouteBuilder('/');
+        $builder->fallbacks('DashedRoute');
+
+        $message = DatabaseMessage::new()
+            ->actionUrl(['controller' => 'Posts', 'action' => 'view', 123]);
+
+        $data = $message->getData();
+
+        $this->assertStringEndsWith('/posts/view/123', $data['action_url']);
     }
 
     /**

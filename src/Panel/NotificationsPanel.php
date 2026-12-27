@@ -21,10 +21,11 @@ use Throwable;
  * `Model.Notification.*` events the sender dispatches and records one
  * delivery attempt per notifiable/channel pair. Attempts correlate by
  * notification object identity — the sender reuses the same per-channel
- * clone from `sending` through its terminal event — while durations are
- * measured here since the sender captures none. Attempts group by
- * notifiable plus notification class; the inbox drains on `data()` for
- * long-lived workers.
+ * clone from `sending` through its terminal event — with a unique
+ * attempt key per delivery so reused object ids never overwrite earlier
+ * attempts, while durations are measured here since the sender captures
+ * none. Attempts group by notifiable plus notification class; the inbox
+ * drains on `data()` for long-lived workers.
  *
  * Cake-honest subset of the upstream inspector: only `sent`, `failed`,
  * `skipped` and `pending` (sending seen, no terminal event by shutdown)
@@ -48,6 +49,20 @@ class NotificationsPanel implements EventListenerInterface
     protected static array $inbox = [];
 
     /**
+     * In-flight attempt keys by delivery correlation key.
+     *
+     * @var array<string, string>
+     */
+    protected static array $pending = [];
+
+    /**
+     * Monotonic attempt sequence keeping correlation keys unique per delivery.
+     *
+     * @var int
+     */
+    protected static int $attemptSequence = 0;
+
+    /**
      * Records one delivery attempt under its correlation key.
      *
      * Test support mirroring the toolbar core panels.
@@ -69,6 +84,8 @@ class NotificationsPanel implements EventListenerInterface
     public static function clear(): void
     {
         static::$inbox = [];
+        static::$pending = [];
+        static::$attemptSequence = 0;
     }
 
     /**
@@ -112,6 +129,8 @@ class NotificationsPanel implements EventListenerInterface
     {
         $groups = static::group(static::$inbox);
         static::$inbox = [];
+        static::$pending = [];
+        static::$attemptSequence = 0;
 
         $attention = 0;
         $toFacets = [];
@@ -230,7 +249,9 @@ class NotificationsPanel implements EventListenerInterface
             return;
         }
 
-        static::$inbox[static::key($notification, $channel)] = [
+        $attemptKey = static::key($notification, $channel) . ':' . ++static::$attemptSequence;
+        static::$pending[static::key($notification, $channel)] = $attemptKey;
+        static::$inbox[$attemptKey] = [
             'notifiable' => static::notifiable($notifiable, $channel),
             'notification' => $notification::class,
             'notification_id' => $notification->getId(),
@@ -327,7 +348,16 @@ class NotificationsPanel implements EventListenerInterface
         }
 
         $key = static::key($notification, $channel);
-        static::$inbox[$key] ??= [
+
+        $attemptKey = static::$pending[$key] ?? null;
+        if ($attemptKey !== null && isset(static::$inbox[$attemptKey])) {
+            unset(static::$pending[$key]);
+
+            return static::$inbox[$attemptKey];
+        }
+
+        $attemptKey = $key . ':' . ++static::$attemptSequence;
+        static::$inbox[$attemptKey] = [
             'notifiable' => static::notifiable($event->getData('notifiable'), $channel),
             'notification' => $notification::class,
             'notification_id' => $notification->getId(),
@@ -345,7 +375,7 @@ class NotificationsPanel implements EventListenerInterface
             'callsite' => null,
         ];
 
-        return static::$inbox[$key];
+        return static::$inbox[$attemptKey];
     }
 
     /**

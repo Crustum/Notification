@@ -10,6 +10,7 @@ use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Test\TestCase\Channel\CompositeOwnerTable;
 use Crustum\Notification\TestSuite\NotificationTrait;
 use PHPUnit\Framework\AssertionFailedError;
+use RuntimeException;
 use TestApp\Model\Entity\User;
 use TestApp\Model\Table\UsersTable;
 use TestApp\Notification\AdminAlert;
@@ -263,6 +264,62 @@ class NotificationTraitTest extends TestCase
 
         $this->assertNotificationSentToTimes($user, PostPublished::class, 2);
         $this->assertNotificationSentToTimes($user, AdminAlert::class, 1);
+    }
+
+    /**
+     * Protected notification properties are simply not readable data:
+     * matching must fail cleanly instead of crashing on access.
+     *
+     * @return void
+     */
+    public function testProtectedPropertyDataMismatchFailsCleanly(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'Test Post'));
+
+        $this->assertNotificationNotSentTo($user, PostPublished::class, '', ['postId' => 1]);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationDataContains(PostPublished::class, 'postId', 1);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown, 'Protected postId must not be readable as notification data');
+    }
+
+    /**
+     * A notification whose toArray() throws must degrade to a clean
+     * data mismatch instead of crashing the assertion.
+     *
+     * @return void
+     */
+    public function testThrowingToArrayDataMismatchFailsCleanly(): void
+    {
+        $throwing = new class (1, 'Test') extends PostPublished
+        {
+            /**
+             * @param mixed $notifiable Notifiable entity
+             * @return array<string, mixed>
+             */
+            public function toArray($notifiable): array
+            {
+                throw new RuntimeException('toArray unavailable');
+            }
+        };
+
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, $throwing);
+
+        $this->assertNotificationNotSentTo($user, $throwing::class, '', ['post_id' => 1]);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationDataContains($throwing::class, 'post_id', 1);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown, 'Throwing toArray() must fail as a mismatch, not crash');
     }
 
     /**

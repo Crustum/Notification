@@ -8,6 +8,7 @@ use Cake\ORM\Locator\LocatorAwareTrait;
 use Crustum\Notification\TestSuite\NotifiableKey;
 use Crustum\Notification\TestSuite\TestNotificationSender;
 use PHPUnit\Framework\Constraint\Constraint;
+use Throwable;
 
 /**
  * Base class for all notification assertion constraints
@@ -76,17 +77,24 @@ abstract class NotificationConstraintBase extends Constraint
             $found = false;
             $actual = null;
 
-            if (is_object($notification) && method_exists($notification, 'toArray') && $notifiable !== null) {
-                $data = $notification->toArray($notifiable);
+            if (is_object($notification) && is_callable([$notification, 'toArray']) && $notifiable !== null) {
+                try {
+                    $data = $notification->toArray($notifiable);
+                } catch (Throwable) {
+                    $data = null;
+                }
                 if (is_array($data) && array_key_exists($key, $data)) {
                     $found = true;
                     $actual = $data[$key];
                 }
             }
 
-            if (!$found && is_object($notification) && property_exists($notification, $key)) {
-                $found = true;
-                $actual = $notification->{$key};
+            if (!$found && is_object($notification)) {
+                $publicProperties = get_object_vars($notification);
+                if (array_key_exists($key, $publicProperties)) {
+                    $found = true;
+                    $actual = $publicProperties[$key];
+                }
             }
 
             if (!$found || !$this->valuesMatch($expected, $actual)) {

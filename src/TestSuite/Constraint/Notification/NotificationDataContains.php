@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\TestSuite\Constraint\Notification;
 
+use Throwable;
+
 /**
  * NotificationDataContains
  *
@@ -33,16 +35,23 @@ class NotificationDataContains extends NotificationConstraintBase
 
             $notification = $notificationData['notification'];
 
-            if (is_object($notification) && method_exists($notification, 'toArray')) {
-                $data = $notification->toArray($notificationData['notifiable']);
+            if (is_object($notification) && is_callable([$notification, 'toArray'])) {
+                try {
+                    $data = $notification->toArray($notificationData['notifiable']);
+                } catch (Throwable) {
+                    $data = null;
+                }
 
-                if (isset($data[$dataKey]) && $data[$dataKey] === $expectedValue) {
+                if (is_array($data) && isset($data[$dataKey]) && $data[$dataKey] === $expectedValue) {
                     return true;
                 }
             }
 
-            if (is_object($notification) && property_exists($notification, $dataKey) && $notification->{$dataKey} === $expectedValue) {
-                return true;
+            if (is_object($notification)) {
+                $publicProperties = get_object_vars($notification);
+                if (isset($publicProperties[$dataKey]) && $publicProperties[$dataKey] === $expectedValue) {
+                    return true;
+                }
             }
         }
 

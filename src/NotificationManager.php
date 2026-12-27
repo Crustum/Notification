@@ -251,7 +251,8 @@ class NotificationManager
     /**
      * Get a sender instance
      *
-     * Reuses a single sender instance while the class and locale stay unchanged.
+     * Reuses a single sender instance while the class and locale stay unchanged,
+     * including the cached sender's current locale.
      *
      * @param string|null $locale Locale for notifications
      * @return \Crustum\Notification\NotificationSender
@@ -264,6 +265,7 @@ class NotificationManager
             !static::$_sender instanceof NotificationSender
             || !(static::$_sender instanceof $class)
             || static::$_senderLocale !== $locale
+            || static::$_sender->getLocale() !== static::$_senderLocale
         ) {
             static::$_sender = new $class($locale);
             static::$_senderLocale = $locale;

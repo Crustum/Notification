@@ -76,6 +76,16 @@ class NotificationSender
     }
 
     /**
+     * Get the locale currently carried by this sender
+     *
+     * @return string|null Locale code, or null when unset
+     */
+    public function getLocale(): ?string
+    {
+        return $this->locale;
+    }
+
+    /**
      * Mark the notification failed event as dispatched for the current channel send
      *
      * Call this from a channel that dispatches `Model.Notification.failed`

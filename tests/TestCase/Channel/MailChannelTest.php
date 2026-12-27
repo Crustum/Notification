@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Channel;
 
+use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
 use Cake\Mailer\Message;
 use Cake\Mailer\TransportFactory;
@@ -408,6 +409,44 @@ class MailChannelTest extends TestCase
         $this->assertIsArray($result);
         $this->assertStringContainsString('Custom hello', $result['message']);
         $this->assertStringContainsString('Custom line', $result['message']);
+    }
+
+    /**
+     * The documented custom template form renders the template placed
+     * under templates/email/html and templates/email/text.
+     *
+     * @return void
+     */
+    public function testSendCustomViewDocumentedFormRenders(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()
+                    ->view('invoice_paid', ['invoice' => 'INV-42']);
+            }
+        };
+
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $previousPaths = Configure::read('App.paths.templates');
+        Configure::write('App.paths.templates', [APP . 'templates' . DS]);
+
+        try {
+            $result = $this->channel->send($notifiable, $notification);
+        } finally {
+            Configure::write('App.paths.templates', $previousPaths);
+        }
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Invoice INV-42 paid.', $result['message']);
     }
 
     /**

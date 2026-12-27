@@ -443,9 +443,14 @@ Instead of defining the "lines" of text in the notification class, you may use t
 public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
 {
     return MailMessage::create()
-        ->view('email/invoice_paid', ['invoice' => $this->invoice]);
+        ->view('invoice_paid', ['invoice' => $this->invoice]);
 }
 ```
+
+Place the template at `templates/email/html/invoice_paid.php` (with a text counterpart at
+`templates/email/text/invoice_paid.php` when that format is sent). The template name is given
+without the `email/` prefix: the mail renderer already resolves templates below the
+`email/html` and `email/text` directories.
 
 <a name="customizing-the-sender"></a>
 ### Customizing the Sender
@@ -563,7 +568,7 @@ If needed, you may specify a custom view template for your notification email:
 public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
 {
     return MailMessage::create()
-        ->view('email/custom_notification', [
+        ->view('custom_notification', [
             'invoice' => $this->invoice,
             'user' => $notifiable,
         ]);

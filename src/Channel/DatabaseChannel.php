@@ -57,9 +57,6 @@ class DatabaseChannel implements ChannelInterface
         $notificationsTable = $this->resolveTargetTable($notifiable, $notification);
 
         $entity = $notificationsTable->newEntity($this->buildPayload($notifiable, $notification));
-        if ($notification->getId()) {
-            $entity->set('id', $notification->getId());
-        }
 
         $saved = $notificationsTable->saveOrFail($entity);
 
@@ -120,14 +117,19 @@ class DatabaseChannel implements ChannelInterface
         }
         $data = $this->getData($notifiable, $notification);
 
-        return [
-            'id' => $notification->getId(),
+        $payload = [
             'model' => $modelName,
             'foreign_key' => NotificationsTable::encodeForeignKey($primaryKeyValues),
             'type' => $notification::class,
             'data' => $data,
             'read_at' => null,
         ];
+
+        if ($notification->getId()) {
+            $payload = ['id' => $notification->getId()] + $payload;
+        }
+
+        return $payload;
     }
 
     /**

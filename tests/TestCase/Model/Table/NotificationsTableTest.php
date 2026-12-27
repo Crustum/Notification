@@ -224,4 +224,26 @@ class NotificationsTableTest extends TestCase
         $notification = $this->Notifications->get($notification->id);
         $this->assertNull($notification->read_at);
     }
+
+    /**
+     * An explicit id in the entity data survives marshalling on save.
+     *
+     * @return void
+     */
+    public function testNewEntityPreservesExplicitId(): void
+    {
+        $id = 'd4444444-4444-4444-8444-444444444444';
+        $entity = $this->Notifications->newEntity([
+            'id' => $id,
+            'model' => 'Users',
+            'foreign_key' => '1',
+            'type' => 'App\\Notification\\WelcomeNotification',
+            'data' => ['message' => 'Preserved id'],
+        ]);
+
+        $saved = $this->Notifications->save($entity);
+
+        $this->assertNotFalse($saved);
+        $this->assertSame($id, $saved->get('id'));
+    }
 }

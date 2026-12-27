@@ -338,6 +338,81 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * Entity values in data-contains assertions compare by class, source
+     * and primary key — the same rule as expected-data matching — not by
+     * object identity.
+     *
+     * @return void
+     */
+    public function testAssertNotificationDataContainsMatchesEntityValues(): void
+    {
+        $owner = new Entity(['id' => 1]);
+        $owner->setSource('Users');
+        $expectedOwner = new Entity(['id' => 1]);
+        $expectedOwner->setSource('Users');
+
+        $withOwner = new class ($owner) extends PostPublished
+        {
+            public function __construct(
+                private readonly EntityInterface $owner,
+            ) {
+                parent::__construct(1, 'Test');
+            }
+
+            /**
+             * @param mixed $notifiable Notifiable entity
+             * @return array<string, mixed>
+             */
+            public function toArray($notifiable): array
+            {
+                return ['owner' => $this->owner];
+            }
+        };
+
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, $withOwner);
+
+        $this->assertNotificationDataContains($withOwner::class, 'owner', $expectedOwner);
+    }
+
+    /**
+     * Data-contains uses one resolution rule across assertions:
+     * toArray() wins over a public property, and null values match null.
+     *
+     * @return void
+     */
+    public function testAssertNotificationDataContainsUsesSingleResolutionRule(): void
+    {
+        $precedence = new class (1, 'Test') extends PostPublished
+        {
+            public string $mode = 'property';
+
+            /**
+             * @param mixed $notifiable Notifiable entity
+             * @return array<string, mixed>
+             */
+            public function toArray($notifiable): array
+            {
+                return ['mode' => 'array', 'nullable' => null];
+            }
+        };
+
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, $precedence);
+
+        $this->assertNotificationDataContains($precedence::class, 'mode', 'array');
+        $this->assertNotificationDataContains($precedence::class, 'nullable', null);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationDataContains($precedence::class, 'mode', 'property');
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown, 'toArray() value must win over the public property');
+    }
+
+    /**
      * Test getNotifications
      *
      * @return void

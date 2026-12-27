@@ -1339,4 +1339,20 @@ class NotificationSenderTest extends TestCase
             $locator->remove('CompositeOwners');
         }
     }
+
+    /**
+     * Associations loaded on the notifiable travel as relation names.
+     *
+     * @return void
+     */
+    public function testQueuedPayloadCarriesLoadedRelations(): void
+    {
+        $user = $this->getTableLocator()->get('Users')->get(1, contain: ['Posts']);
+
+        (new NotificationSender())->send($user, new TestQueuedDatabaseNotification());
+
+        $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
+        $this->assertCount(1, $jobs);
+        $this->assertSame(['Posts'], $jobs[0]['data']['notifiable']['relations']);
+    }
 }

@@ -9,6 +9,7 @@ use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventDispatcherTrait;
 use Cake\I18n\I18n;
+use Cake\ORM\Association;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\Queue\Dto\DtoManager;
 use Cake\Queue\QueueManager;
@@ -458,10 +459,13 @@ class NotificationSender
             $foreignKey[] = NotifiableData::normalizeKeyComponent($value);
         }
 
-        $relations = array_values(array_intersect(
-            $notifiable->getVisible(),
-            $table->associations()->keys(),
-        ));
+        $relations = [];
+        foreach ($table->associations()->keys() as $alias) {
+            $association = $table->associations()->get($alias);
+            if ($association instanceof Association && in_array($association->getProperty(), $notifiable->getVisible(), true)) {
+                $relations[] = $alias;
+            }
+        }
 
         return new NotifiableData(
             kind: NotifiableData::KIND_ENTITY,

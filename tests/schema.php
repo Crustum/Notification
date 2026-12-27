@@ -201,4 +201,31 @@ return [
             ],
         ],
     ],
+    [
+        'table' => 'composite_owners',
+        'columns' => [
+            'tenant_id' => [
+                'type' => 'integer',
+                'null' => false,
+            ],
+            'id' => [
+                'type' => 'integer',
+                'null' => false,
+            ],
+            'name' => [
+                'type' => 'string',
+                'length' => 100,
+                'null' => true,
+            ],
+        ],
+        'constraints' => [
+            'primary' => [
+                'type' => 'primary',
+                'columns' => [
+                    'tenant_id',
+                    'id',
+                ],
+            ],
+        ],
+    ],
 ];

@@ -452,6 +452,13 @@ Place the template at `templates/email/html/invoice_paid.php` (with a text count
 without the `email/` prefix: the mail renderer already resolves templates below the
 `email/html` and `email/text` directories.
 
+Custom views also receive the standard message fields (level, greeting, lines, action,
+salutation) merged under your view data, plus `notificationId`, `notificationClass`
+and `notification` variables. Like the generic Cake mailer, rendering can be configured
+with the `layout()`, `theme()`, `plugin()` and `helpers()` setters; `layout()` also
+applies when the default notification template is rendered, so an application layout
+can wrap the default template without replacing it.
+
 <a name="customizing-the-sender"></a>
 ### Customizing the Sender
 

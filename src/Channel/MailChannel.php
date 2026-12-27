@@ -6,6 +6,7 @@ namespace Crustum\Notification\Channel;
 use Cake\Datasource\EntityInterface;
 use Cake\Mailer\Mailer;
 use Cake\Utility\Inflector;
+use Cake\View\ViewBuilder;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Message\MailMessage;
 use Crustum\Notification\Notification;
@@ -219,6 +220,26 @@ class MailChannel implements ChannelInterface
     }
 
     /**
+     * Apply the message-level view options to the mailer view builder.
+     *
+     * @param \Cake\View\ViewBuilder $viewBuilder View builder
+     * @param \Crustum\Notification\Message\MailMessage $message The mail message
+     * @return void
+     */
+    protected function applyViewOptions(ViewBuilder $viewBuilder, MailMessage $message): void
+    {
+        if ($message->theme !== null) {
+            $viewBuilder->setTheme($message->theme);
+        }
+        if ($message->plugin !== null) {
+            $viewBuilder->setPlugin($message->plugin);
+        }
+        if ($message->helpers !== []) {
+            $viewBuilder->addHelpers($message->helpers);
+        }
+    }
+
+    /**
      * Configure mailer from MailMessage
      *
      * @param \Cake\Mailer\Mailer $mailer The mailer instance
@@ -259,23 +280,35 @@ class MailChannel implements ChannelInterface
             );
         }
 
-        if ($message->view) {
-            $mailer->viewBuilder()->setTemplate($message->view);
-            $mailer->setViewVars($message->viewData);
-        } else {
-            $mailer->viewBuilder()
-                ->setTemplate('Crustum/Notification.notification')
-                ->setLayout('Crustum/Notification.default');
+        $viewBuilder = $mailer->viewBuilder();
+        $this->applyViewOptions($viewBuilder, $message);
 
-            $mailer->setViewVars([
-                'level' => $message->level,
-                'greeting' => $message->greeting,
-                'introLines' => $message->introLines,
-                'actionText' => $message->actionText,
-                'actionUrl' => $message->actionUrl,
-                'outroLines' => $message->outroLines,
-                'salutation' => $message->salutation,
-            ]);
+        $standardVars = [
+            'level' => $message->level,
+            'greeting' => $message->greeting,
+            'introLines' => $message->introLines,
+            'actionText' => $message->actionText,
+            'actionUrl' => $message->actionUrl,
+            'outroLines' => $message->outroLines,
+            'salutation' => $message->salutation,
+            'subject' => $message->subject,
+            'notificationId' => $notification->getId(),
+            'notificationClass' => $notification::class,
+            'notification' => $notification,
+        ];
+
+        if ($message->view) {
+            $viewBuilder->setTemplate($message->view);
+            if ($message->layout !== null) {
+                $viewBuilder->setLayout($message->layout);
+            }
+            $mailer->setViewVars(array_merge($standardVars, $message->viewData));
+        } else {
+            $viewBuilder
+                ->setTemplate('Crustum/Notification.notification')
+                ->setLayout($message->layout ?? 'Crustum/Notification.default');
+
+            $mailer->setViewVars($standardVars);
         }
     }
 }

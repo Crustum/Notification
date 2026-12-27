@@ -53,6 +53,33 @@ class MailMessageTest extends TestCase
     }
 
     /**
+     * Test view option setters default to unset and store fluent values
+     *
+     * @return void
+     */
+    public function testViewOptions(): void
+    {
+        $message = MailMessage::create();
+
+        $this->assertNull($message->layout);
+        $this->assertNull($message->theme);
+        $this->assertNull($message->plugin);
+        $this->assertEquals([], $message->helpers);
+
+        $result = $message
+            ->layout('custom_layout')
+            ->theme('custom_theme')
+            ->plugin('CustomPlugin')
+            ->helpers(['Text']);
+
+        $this->assertSame($message, $result);
+        $this->assertEquals('custom_layout', $message->layout);
+        $this->assertEquals('custom_theme', $message->theme);
+        $this->assertEquals('CustomPlugin', $message->plugin);
+        $this->assertEquals(['Text'], $message->helpers);
+    }
+
+    /**
      * Test level methods
      *
      * @return void

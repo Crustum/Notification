@@ -625,6 +625,121 @@ class MailChannelTest extends TestCase
     }
 
     /**
+     * Custom views receive the standard message fields merged under
+     * their explicit view data.
+     *
+     * @return void
+     */
+    public function testCustomViewReceivesMergedMessageData(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()
+                    ->level('error')
+                    ->line('Intro line')
+                    ->salutation('Bye now')
+                    ->view('Crustum/Notification.notification', [
+                        'greeting' => 'Custom hello',
+                    ]);
+            }
+        };
+
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, $notification);
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('Custom hello', $result['message']);
+        $this->assertStringContainsString('Intro line', $result['message']);
+        $this->assertStringContainsString('Bye now', $result['message']);
+    }
+
+    /**
+     * A configured layout applies to the default notification template.
+     *
+     * @return void
+     */
+    public function testCustomLayoutAppliesToDefaultTemplate(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()
+                    ->line('Body line')
+                    ->layout('notification_custom');
+            }
+        };
+
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $previousPaths = Configure::read('App.paths.templates');
+        Configure::write('App.paths.templates', [APP . 'templates' . DS]);
+
+        try {
+            $result = $this->channel->send($notifiable, $notification);
+        } finally {
+            Configure::write('App.paths.templates', $previousPaths);
+        }
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('CUSTOM-LAYOUT[', $result['message']);
+        $this->assertStringContainsString('Body line', $result['message']);
+    }
+
+    /**
+     * Configured helpers are registered for custom views.
+     *
+     * @return void
+     */
+    public function testHelpersAreAppliedToCustomView(): void
+    {
+        $notification = new class extends Notification
+        {
+            public function via(EntityInterface|AnonymousNotifiable $notifiable): array
+            {
+                return ['mail'];
+            }
+
+            public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
+            {
+                return MailMessage::create()
+                    ->view('helper_probe')
+                    ->helpers(['Text']);
+            }
+        };
+
+        $notifiable = new Entity(['email' => 'user@example.com']);
+        $notifiable->setSource('Users');
+
+        $previousPaths = Configure::read('App.paths.templates');
+        Configure::write('App.paths.templates', [APP . 'templates' . DS]);
+
+        try {
+            $result = $this->channel->send($notifiable, $notification);
+        } finally {
+            Configure::write('App.paths.templates', $previousPaths);
+        }
+
+        $this->assertIsArray($result);
+        $this->assertStringContainsString('hell', $result['message']);
+    }
+
+    /**
      * Test configureMailer with full MailMessage
      *
      * @return void

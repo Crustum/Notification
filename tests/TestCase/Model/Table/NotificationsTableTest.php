@@ -246,4 +246,20 @@ class NotificationsTableTest extends TestCase
         $this->assertNotFalse($saved);
         $this->assertSame($id, $saved->get('id'));
     }
+
+    /**
+     * Missing ids return false instead of throwing, per the documented
+     * boolean contract of the mark methods.
+     *
+     * @return void
+     */
+    public function testMarkMethodsReturnFalseForMissingId(): void
+    {
+        $missingId = 'f6666666-6666-4666-8666-666666666666';
+
+        $this->assertFalse($this->Notifications->markAsRead($missingId));
+        $this->assertFalse($this->Notifications->markAsUnread($missingId));
+        $this->assertFalse($this->Notifications->markAsRead($missingId, 'Users', '1'));
+        $this->assertFalse($this->Notifications->markAsUnread($missingId, 'Users', '1'));
+    }
 }

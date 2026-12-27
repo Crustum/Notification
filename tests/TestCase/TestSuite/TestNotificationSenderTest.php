@@ -159,6 +159,43 @@ class TestNotificationSenderTest extends TestCase
     }
 
     /**
+     * Captured notifications carry an assigned id when the sent
+     * notification had none, like the real sender assigns.
+     *
+     * @return void
+     */
+    public function testCaptureAssignsNotificationIdWhenAbsent(): void
+    {
+        $user = $this->Users->get(1);
+
+        $this->Users->notify($user, new PostPublished(1, 'Test'));
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $id = $notifications[0]['notification']->getId();
+        $this->assertNotNull($id);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id);
+    }
+
+    /**
+     * A preset notification id survives capture unchanged.
+     *
+     * @return void
+     */
+    public function testCapturePreservesPresetNotificationId(): void
+    {
+        $user = $this->Users->get(1);
+        $notification = new PostPublished(1, 'Test');
+        $notification->setId('123e4567-e89b-12d3-a456-426614174000');
+
+        $this->Users->notify($user, $notification);
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertSame('123e4567-e89b-12d3-a456-426614174000', $notifications[0]['notification']->getId());
+    }
+
+    /**
      * Test sendNow captures notification
      *
      * @return void

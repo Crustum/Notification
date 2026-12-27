@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Crustum\Notification\TestSuite;
 
 use Cake\Datasource\EntityInterface;
+use Cake\Utility\Text;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
@@ -59,11 +60,16 @@ final class TestNotificationSender extends NotificationSender
                 continue;
             }
 
+            $capturedNotification = clone $notification;
+            if (!$capturedNotification->getId()) {
+                $capturedNotification->setId(Text::uuid());
+            }
+
             self::$notifications[] = [
                 'notifiable' => $notifiable,
                 'notifiable_class' => $notifiable::class,
                 'notifiable_id' => $this->getNotifiableKey($notifiable),
-                'notification' => clone $notification,
+                'notification' => $capturedNotification,
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
                 'locale' => $this->preferredLocale($notifiable, $notification),
@@ -94,11 +100,16 @@ final class TestNotificationSender extends NotificationSender
                 continue;
             }
 
+            $capturedNotification = clone $notification;
+            if (!$capturedNotification->getId()) {
+                $capturedNotification->setId(Text::uuid());
+            }
+
             self::$notifications[] = [
                 'notifiable' => $notifiable,
                 'notifiable_class' => $notifiable::class,
                 'notifiable_id' => $this->getNotifiableKey($notifiable),
-                'notification' => clone $notification,
+                'notification' => $capturedNotification,
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
                 'locale' => $this->preferredLocale($notifiable, $notification),

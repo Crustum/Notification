@@ -160,6 +160,24 @@ trait NotifiableTrait
     }
 
     /**
+     * Get all notifications query for this entity, latest first
+     *
+     * @param \Cake\Datasource\EntityInterface $entity The entity
+     * @return \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification>
+     * @phpstan-return \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification>
+     */
+    public function notifications(EntityInterface $entity): SelectQuery
+    {
+        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
+        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
+
+        /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
+        return $notificationsTable
+            ->find('forModel', model: $this->getAlias(), foreign_key: $this->ownerForeignKey($entity))
+            ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
+    }
+
+    /**
      * Get unread notifications query for this entity
      *
      * @param \Cake\Datasource\EntityInterface $entity The entity
@@ -168,14 +186,7 @@ trait NotifiableTrait
      */
     public function unreadNotifications(EntityInterface $entity): SelectQuery
     {
-        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
-        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-
-        /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
-        return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: $this->ownerForeignKey($entity))
-            ->find('unread')
-            ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
+        return $this->notifications($entity)->find('unread');
     }
 
     /**
@@ -187,14 +198,7 @@ trait NotifiableTrait
      */
     public function readNotifications(EntityInterface $entity): SelectQuery
     {
-        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
-        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-
-        /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
-        return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: $this->ownerForeignKey($entity))
-            ->find('read')
-            ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
+        return $this->notifications($entity)->find('read');
     }
 
     /**

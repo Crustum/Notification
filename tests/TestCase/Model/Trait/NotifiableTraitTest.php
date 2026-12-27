@@ -431,6 +431,44 @@ class NotifiableTraitTest extends TestCase
     }
 
     /**
+     * Test notifications returns all notifications for the entity, latest first
+     *
+     * @return void
+     */
+    public function testNotificationsReturnsAllForEntityLatestFirst(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+
+        $ids = [];
+        foreach (['2026-01-01 10:00:00', '2026-01-02 10:00:00'] as $created) {
+            $notification = $notificationsTable->newEntity([
+                'type' => TestDatabaseNotification::class,
+                'model' => 'Users',
+                'foreign_key' => '1',
+                'data' => ['message' => 'Test'],
+                'created' => $created,
+                'modified' => $created,
+            ]);
+            $saved = $notificationsTable->save($notification);
+            $this->assertNotFalse($saved, 'Notification should be saved');
+            $ids[] = $saved->get('id');
+        }
+
+        $other = $notificationsTable->newEntity([
+            'type' => TestDatabaseNotification::class,
+            'model' => 'Users',
+            'foreign_key' => '2',
+            'data' => ['message' => 'Other owner'],
+        ]);
+        $this->assertNotFalse($notificationsTable->save($other));
+
+        $user = new Entity(['id' => 1]);
+        $foundIds = $this->Users->notifications($user)->all()->extract('id')->toArray();
+
+        $this->assertEquals([$ids[1], $ids[0]], $foundIds);
+    }
+
+    /**
      * Test unreadNotifications returns query for unread notifications
      *
      * @return void

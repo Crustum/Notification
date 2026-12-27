@@ -74,4 +74,40 @@ class NotificationSentTo extends NotificationConstraintBase
 
         return 'notification was sent to notifiable';
     }
+
+    /**
+     * Failure description naming class, notifiable and actual captures.
+     *
+     * @param mixed $other Array with 'notifiable' and 'class' keys, plus optional 'data' map
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        $notifiable = $other['notifiable'];
+        $notifiableClass = $notifiable::class;
+        $notifiableId = $this->getNotifiableKey($notifiable);
+
+        $actual = 0;
+        foreach ($this->getNotifications() as $notification) {
+            if (
+                $notification['notifiable_class'] === $notifiableClass &&
+                $notification['notifiable_id'] === $notifiableId &&
+                $notification['notification_class'] === $other['class']
+            ) {
+                $actual++;
+            }
+        }
+
+        $description = sprintf(
+            'notification %s was sent to notifiable %s#%s',
+            $other['class'],
+            $notifiableClass,
+            $notifiableId,
+        );
+        if (($other['data'] ?? null) !== null) {
+            $description .= sprintf(' with data %s', $this->describeValue($other['data']));
+        }
+
+        return sprintf('%s (actual: %d captured for notifiable)', $description, $actual);
+    }
 }

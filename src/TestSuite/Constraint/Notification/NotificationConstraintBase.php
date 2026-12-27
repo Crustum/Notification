@@ -132,4 +132,63 @@ abstract class NotificationConstraintBase extends Constraint
     {
         return NotifiableKey::resolve($entity, $this->getTableLocator());
     }
+
+    /**
+     * Count captured notifications of a class.
+     *
+     * @param string $notificationClass Notification class name
+     * @return int
+     */
+    protected function actualClassCount(string $notificationClass): int
+    {
+        $count = 0;
+        foreach ($this->getNotifications() as $notification) {
+            if ($notification['notification_class'] === $notificationClass) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * List captured notification classes for failure messages.
+     *
+     * @return string
+     */
+    protected function capturedClassList(): string
+    {
+        $classes = array_unique(array_column($this->getNotifications(), 'notification_class'));
+
+        return $classes === [] ? 'none' : mb_strcut(implode(', ', $classes), 0, 200);
+    }
+
+    /**
+     * Short printable description of an expected value.
+     *
+     * @param mixed $value Expected value
+     * @return string
+     */
+    protected function describeValue(mixed $value): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+        if (is_scalar($value)) {
+            return (string)$value;
+        }
+        if (is_array($value)) {
+            $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+            return $encoded === false ? 'array' : mb_strcut($encoded, 0, 120);
+        }
+        if ($value instanceof EntityInterface) {
+            return $value::class . '#' . $this->getEntityKey($value);
+        }
+
+        return $value::class;
+    }
 }

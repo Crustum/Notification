@@ -431,6 +431,68 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * Failure messages name the expected notification and the actual counts.
+     *
+     * @return void
+     */
+    public function testFailureMessagesIncludeExpectedAndActualDetails(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $messages = ['times' => '', 'count' => '', 'sent' => '', 'data' => ''];
+        try {
+            $this->assertNotificationSentTimes(PostPublished::class, 2);
+        } catch (AssertionFailedError $e) {
+            $messages['times'] = $e->getMessage();
+        }
+        try {
+            $this->assertNotificationCount(3);
+        } catch (AssertionFailedError $e) {
+            $messages['count'] = $e->getMessage();
+        }
+        try {
+            $this->assertNotificationSent(AdminAlert::class);
+        } catch (AssertionFailedError $e) {
+            $messages['sent'] = $e->getMessage();
+        }
+        try {
+            $this->assertNotificationDataContains(PostPublished::class, 'post_id', 999);
+        } catch (AssertionFailedError $e) {
+            $messages['data'] = $e->getMessage();
+        }
+
+        $this->assertStringContainsString(PostPublished::class, $messages['times']);
+        $this->assertStringContainsString('actual: 1', $messages['times']);
+        $this->assertStringContainsString('actual: 1', $messages['count']);
+        $this->assertStringContainsString(AdminAlert::class, $messages['sent']);
+        $this->assertStringContainsString('post_id', $messages['data']);
+        $this->assertStringContainsString('999', $messages['data']);
+    }
+
+    /**
+     * Sent-to failures identify the expected notifiable.
+     *
+     * @return void
+     */
+    public function testSentToFailureMessageIdentifiesNotifiable(): void
+    {
+        $user1 = $this->Users->get(1);
+        $user2 = $this->Users->get(2);
+        $this->Users->notify($user1, new PostPublished(7, 'Lucky'));
+
+        $message = '';
+        try {
+            $this->assertNotificationSentTo($user2, PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $message = $e->getMessage();
+        }
+
+        $this->assertStringContainsString(PostPublished::class, $message);
+        $this->assertStringContainsString('#2', $message);
+    }
+
+    /**
      * Test getNotifications
      *
      * @return void

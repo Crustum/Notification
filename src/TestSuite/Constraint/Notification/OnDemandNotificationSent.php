@@ -49,4 +49,30 @@ class OnDemandNotificationSent extends NotificationConstraintBase
     {
         return 'on-demand notification was sent';
     }
+
+    /**
+     * Failure description naming the class and actual on-demand captures.
+     *
+     * @param mixed $other Notification class name, or array with 'class' and optional 'data' keys
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        $notificationClass = is_array($other) ? $other['class'] : $other;
+        $actual = 0;
+        foreach ($this->getNotifications() as $notification) {
+            if (
+                $notification['notifiable'] instanceof AnonymousNotifiable &&
+                $notification['notification_class'] === $notificationClass
+            ) {
+                $actual++;
+            }
+        }
+
+        return sprintf(
+            'on-demand notification %s was sent (actual: %d on-demand captures)',
+            $notificationClass,
+            $actual,
+        );
+    }
 }

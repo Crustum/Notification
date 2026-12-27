@@ -61,4 +61,20 @@ class NotificationSentTimes extends NotificationConstraintBase
     {
         return sprintf('notification was sent %d times', $this->expectedCount);
     }
+
+    /**
+     * Failure description with expected and actual counts.
+     *
+     * @param mixed $other Notification class name
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'notification %s was sent %d times (actual: %d)',
+            $other,
+            $this->expectedCount,
+            $this->actualClassCount((string)$other),
+        );
+    }
 }

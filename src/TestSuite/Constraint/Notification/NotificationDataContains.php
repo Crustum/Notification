@@ -48,4 +48,21 @@ class NotificationDataContains extends NotificationConstraintBase
     {
         return 'notification contains expected data';
     }
+
+    /**
+     * Failure description naming class, key, expected value and captures.
+     *
+     * @param mixed $other Array with 'class', 'key', and 'value' keys
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'notification %s contains %s = %s (actual: %d captured of class)',
+            $other['class'],
+            $other['key'],
+            $this->describeValue($other['value'] ?? null),
+            $this->actualClassCount((string)$other['class']),
+        );
+    }
 }

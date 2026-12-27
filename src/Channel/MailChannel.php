@@ -56,7 +56,7 @@ class MailChannel implements ChannelInterface
             return null;
         }
 
-        return $this->sendMessage($message, $recipients, $notifiable, $notification);
+        return $this->sendMessage($message, $recipients, $notification);
     }
 
     /**
@@ -185,10 +185,10 @@ class MailChannel implements ChannelInterface
      *
      * @param \Crustum\Notification\Message\MailMessage|string $message The message
      * @param array<int|string, string> $recipients Recipient email addresses
-     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
+     * @param \Crustum\Notification\Notification $notification The notification
      * @return array<string, string> Email send result
      */
-    protected function sendMessage(MailMessage|string $message, array $recipients, EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): array
+    protected function sendMessage(MailMessage|string $message, array $recipients, Notification $notification): array
     {
         $mailer = new Mailer($this->config['profile'] ?? 'default');
 

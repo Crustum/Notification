@@ -25,23 +25,6 @@ class DatabaseChannel implements ChannelInterface
     use LocatorAwareTrait;
 
     /**
-     * Configuration for the channel
-     *
-     * @var array<string, mixed>
-     */
-    protected array $config;
-
-    /**
-     * Constructor
-     *
-     * @param array<string, mixed> $config Channel configuration
-     */
-    public function __construct(array $config = [])
-    {
-        $this->config = $config;
-    }
-
-    /**
      * Send the given notification by storing it in the database
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification

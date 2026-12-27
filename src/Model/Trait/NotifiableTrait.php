@@ -5,6 +5,7 @@ namespace Crustum\Notification\Model\Trait;
 
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\Query\SelectQuery;
+use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 
@@ -103,15 +104,11 @@ trait NotifiableTrait
 
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
-        }
 
         return $notificationsTable->markAsRead(
             $notificationId,
             $this->getAlias(),
-            (string)$entity->get($primaryKey),
+            $this->ownerForeignKey($entity),
         );
     }
 
@@ -125,14 +122,10 @@ trait NotifiableTrait
     {
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
-        }
 
         return $notificationsTable->markAllAsRead(
             $this->getAlias(),
-            (string)$entity->get($primaryKey),
+            $this->ownerForeignKey($entity),
         );
     }
 
@@ -147,14 +140,10 @@ trait NotifiableTrait
     {
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
-        }
 
         /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
         return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
+            ->find('forModel', model: $this->getAlias(), foreign_key: $this->ownerForeignKey($entity))
             ->find('unread')
             ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
     }
@@ -170,15 +159,27 @@ trait NotifiableTrait
     {
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
-        }
 
         /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
         return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
+            ->find('forModel', model: $this->getAlias(), foreign_key: $this->ownerForeignKey($entity))
             ->find('read')
             ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
+    }
+
+    /**
+     * Encoded owner key for this table's primary key fields.
+     *
+     * @param \Cake\Datasource\EntityInterface $entity The owning entity
+     * @return string Encoded foreign key value
+     */
+    protected function ownerForeignKey(EntityInterface $entity): string
+    {
+        $values = [];
+        foreach ((array)$this->getPrimaryKey() as $field) {
+            $values[] = $entity->get($field);
+        }
+
+        return NotificationsTable::encodeForeignKey($values);
     }
 }

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Channel;
 
+use Cake\Datasource\EntityInterface;
 use Cake\Datasource\FactoryLocator;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
@@ -88,6 +89,33 @@ class DatabaseChannelTest extends TestCase
             $this->assertSame(1, $custom->find()->where(['foreign_key' => '7'])->count());
         } finally {
             $locator->remove('CustomNotifications');
+        }
+    }
+
+    /**
+     * Composite primary keys are encoded in full, not truncated.
+     *
+     * @return void
+     */
+    public function testSendEncodesCompositePrimaryKeyInFull(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CompositeOwners');
+        $locator->setConfig('CompositeOwners', [
+            'className' => CompositeOwnerTable::class,
+        ]);
+
+        try {
+            $entity = new Entity(['tenant_id' => 7, 'id' => 9]);
+            $entity->setSource('CompositeOwners');
+
+            $channel = new DatabaseChannel();
+            $result = $channel->send($entity, new SimpleTestNotification());
+
+            $this->assertInstanceOf(EntityInterface::class, $result);
+            $this->assertSame('["7","9"]', $result->get('foreign_key'));
+        } finally {
+            $locator->remove('CompositeOwners');
         }
     }
 }

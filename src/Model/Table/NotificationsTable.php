@@ -140,6 +140,26 @@ class NotificationsTable extends Table
     }
 
     /**
+     * Encode an owner primary key value for the foreign_key column.
+     *
+     * Single-component keys stay plain strings; composite keys are
+     * encoded as a JSON array of their string components in primary
+     * key order, so distinct owners never collide on the first field.
+     *
+     * @param array<mixed> $values Primary key component values in key order
+     * @return string Encoded foreign key
+     */
+    public static function encodeForeignKey(array $values): string
+    {
+        $values = array_map(static fn(mixed $value): string => (string)$value, array_values($values));
+        if (count($values) === 1) {
+            return $values[0];
+        }
+
+        return json_encode($values, JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Mark a single notification as read
      *
      * Optionally scoped to an owning model and foreign key; a scoped

@@ -8,6 +8,7 @@ use Cake\ORM\Association;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\ORM\Table;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
 
 /**
@@ -112,19 +113,17 @@ class DatabaseChannel implements ChannelInterface
     {
         $modelName = $notifiable->getSource();
         $table = $this->getTableLocator()->get($modelName);
-        $primaryKeyName = $table->getPrimaryKey();
-
-        if (is_array($primaryKeyName)) {
-            $primaryKeyName = $primaryKeyName[0];
+        $primaryKeyFields = (array)$table->getPrimaryKey();
+        $primaryKeyValues = [];
+        foreach ($primaryKeyFields as $field) {
+            $primaryKeyValues[] = $notifiable->get($field);
         }
-
-        $primaryKeyValue = $notifiable->get($primaryKeyName);
         $data = $this->getData($notifiable, $notification);
 
         return [
             'id' => $notification->getId(),
             'model' => $modelName,
-            'foreign_key' => (string)$primaryKeyValue,
+            'foreign_key' => NotificationsTable::encodeForeignKey($primaryKeyValues),
             'type' => $notification::class,
             'data' => $data,
             'read_at' => null,

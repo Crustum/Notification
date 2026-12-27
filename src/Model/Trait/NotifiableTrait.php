@@ -5,6 +5,7 @@ namespace Crustum\Notification\Model\Trait;
 
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\Query\SelectQuery;
+use Cake\Utility\Inflector;
 use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
@@ -76,7 +77,7 @@ trait NotifiableTrait
      */
     public function routeNotificationFor(object $entity, string $channel, ?Notification $notification = null): mixed
     {
-        $method = 'routeNotificationFor' . ucfirst($channel);
+        $method = 'routeNotificationFor' . Inflector::camelize(str_replace('-', '_', $channel));
 
         if (is_callable([$entity, $method])) {
             return $entity->{$method}($notification);

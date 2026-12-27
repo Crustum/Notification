@@ -189,6 +189,26 @@ class NotifiableTraitTest extends TestCase
     }
 
     /**
+     * Multi-word channel names derive camelized routing method names.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForMultiWordChannel(): void
+    {
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            public function routeNotificationForTestChannel(?Notification $notification = null): string
+            {
+                return 'routed-target';
+            }
+        };
+        $entity->setSource('Users');
+
+        $this->assertEquals('routed-target', $this->Users->routeNotificationFor($entity, 'test_channel'));
+        $this->assertEquals('routed-target', $this->Users->routeNotificationFor($entity, 'test-channel'));
+    }
+
+    /**
      * Protected routing methods are not invoked from the trait scope.
      *
      * @return void

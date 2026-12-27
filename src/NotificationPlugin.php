@@ -75,9 +75,8 @@ class NotificationPlugin extends BasePlugin
             $channels[$name] = $channelConfig;
         }
 
-        $configured = NotificationManager::configured();
         foreach ($channels as $name => $config) {
-            if (!in_array($name, $configured, true)) {
+            if (NotificationManager::getConfig($name) === null) {
                 NotificationManager::setConfig($name, $config);
             }
         }

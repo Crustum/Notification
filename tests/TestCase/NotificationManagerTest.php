@@ -113,6 +113,26 @@ class NotificationManagerTest extends TestCase
     }
 
     /**
+     * Test configured includes default channels without explicit config
+     *
+     * @return void
+     */
+    public function testConfiguredIncludesDefaultChannels(): void
+    {
+        NotificationManager::drop('database');
+        NotificationManager::drop('mail');
+
+        $configured = NotificationManager::configured();
+
+        $this->assertContains('database', $configured);
+        $this->assertContains('mail', $configured);
+        $this->assertInstanceOf(DatabaseChannel::class, NotificationManager::channel('database'));
+
+        NotificationManager::setConfig('database', ['className' => DatabaseChannel::class]);
+        NotificationManager::setConfig('mail', ['className' => MailChannel::class]);
+    }
+
+    /**
      * Test getSender reuses a single instance
      *
      * @return void

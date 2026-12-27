@@ -322,11 +322,17 @@ class NotificationManager
     /**
      * Get the list of configured channels
      *
-     * @return list<int|string> List of channel names
+     * Includes the bundled default channels, which always resolve even
+     * without an explicit configuration entry.
+     *
+     * @return list<string> List of channel names
      */
     public static function configured(): array
     {
-        return array_keys(static::$_config);
+        return array_values(array_unique([
+            ...array_map(strval(...), array_keys(static::$_config)),
+            ...array_keys(static::_getDefaultChannels()),
+        ]));
     }
 
     /**

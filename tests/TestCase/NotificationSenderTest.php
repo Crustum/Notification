@@ -22,6 +22,9 @@ use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\NotificationSender;
+use Crustum\Notification\ShouldQueueInterface;
+use Crustum\Notification\Test\TestCase\Channel\CompositeOwnerTable;
+use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
 use Throwable;
@@ -1023,9 +1026,7 @@ class NotificationSenderTest extends TestCase
 
         $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
         $this->assertCount(1, $jobs);
-        $queued = unserialize($jobs[0]['data']['notification']);
-        $this->assertInstanceOf(Notification::class, $queued);
-        $this->assertSame('fr', $queued->getLocale());
+        $this->assertSame('fr', $jobs[0]['data']['notification']['locale']);
     }
 
     /**
@@ -1046,9 +1047,7 @@ class NotificationSenderTest extends TestCase
 
         $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
         $this->assertCount(1, $jobs);
-        $queued = unserialize($jobs[0]['data']['notification']);
-        $this->assertInstanceOf(Notification::class, $queued);
-        $this->assertSame('de', $queued->getLocale());
+        $this->assertSame('de', $jobs[0]['data']['notification']['locale']);
     }
 
     /**
@@ -1245,5 +1244,99 @@ class NotificationSenderTest extends TestCase
         $this->assertCount(2, $seenIds);
         $this->assertNotNull($seenIds[0]);
         $this->assertSame($seenIds[0], $seenIds[1]);
+    }
+
+    /**
+     * Queued payloads carry the DTO envelope with full entity identity.
+     *
+     * @return void
+     */
+    public function testQueuedPayloadCarriesDtoEnvelopeForEntity(): void
+    {
+        $sender = new NotificationSender();
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->send($entity, new TestQueuedDatabaseNotification());
+
+        $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
+        $this->assertCount(1, $jobs);
+        $data = $jobs[0]['data'];
+        $this->assertSame('entity', $data['notifiable']['kind']);
+        $this->assertSame('Users', $data['notifiable']['model']);
+        $this->assertSame([1], $data['notifiable']['foreignKey']);
+        $this->assertSame(TestQueuedDatabaseNotification::class, $data['notification']['class']);
+        $this->assertSame(['database'], $data['channels']);
+    }
+
+    /**
+     * Anonymous queued notifications are queued with their routes.
+     *
+     * @return void
+     */
+    public function testQueuedAnonymousNotificationIsQueuedWithRoutes(): void
+    {
+        $sender = new NotificationSender();
+        $anonymous = (new AnonymousNotifiable())->route('mail', 'ops@example.com');
+
+        $sender->send($anonymous, new TestQueuedDatabaseNotification());
+
+        $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
+        $this->assertCount(1, $jobs);
+        $data = $jobs[0]['data'];
+        $this->assertSame('anonymous', $data['notifiable']['kind']);
+        $this->assertSame(['mail' => 'ops@example.com'], $data['notifiable']['anonymousRoutes']);
+    }
+
+    /**
+     * Queued notifications without the DTO marker are rejected loudly.
+     *
+     * @return void
+     */
+    public function testQueuedNotificationWithoutDtoMarkerIsRejected(): void
+    {
+        $sender = new NotificationSender();
+        $notification = new class extends TestDatabaseNotification implements ShouldQueueInterface {
+        };
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $thrown = null;
+        try {
+            $sender->send($entity, $notification);
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown);
+        $this->assertJobCount(0);
+    }
+
+    /**
+     * Composite primary keys travel in full in the queued payload.
+     *
+     * @return void
+     */
+    public function testQueuedPayloadCarriesCompositeForeignKey(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CompositeOwners');
+        $locator->setConfig('CompositeOwners', [
+            'className' => CompositeOwnerTable::class,
+        ]);
+
+        try {
+            $entity = new Entity(['tenant_id' => 7, 'id' => 9]);
+            $entity->setSource('CompositeOwners');
+
+            (new NotificationSender())->send($entity, new TestQueuedDatabaseNotification());
+
+            $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
+            $this->assertCount(1, $jobs);
+            $this->assertSame([7, 9], $jobs[0]['data']['notifiable']['foreignKey']);
+        } finally {
+            $locator->remove('CompositeOwners');
+        }
     }
 }

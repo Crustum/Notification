@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Crustum\Notification\TestSuite;
 
 use Cake\Datasource\EntityInterface;
+use Cake\Queue\Dto\DtoManager;
 use Cake\Utility\Text;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Notification;
@@ -193,10 +194,10 @@ final class TestNotificationSender extends NotificationSender
         $captured = clone $notification;
 
         if (self::$serializeAndRestore && $captured instanceof ShouldQueueInterface) {
-            $restored = unserialize(serialize($captured));
-            if ($restored instanceof Notification) {
-                $captured = $restored;
-            }
+            $captured = DtoManager::deserialize(
+                $this->extractNotificationData($captured),
+                $captured::class,
+            );
         }
 
         if (!$captured->getId()) {

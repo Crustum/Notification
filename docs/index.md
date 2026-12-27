@@ -202,6 +202,13 @@ When queueing notifications, a queued job will be created for each recipient and
 
 Queued jobs are dispatched after the current database transaction commits by default, so workers never receive jobs for uncommitted or rolled-back work; outside a transaction they dispatch immediately. Call `afterCommit(false)` on the notification to restore immediate dispatch inside a transaction.
 
+Queued notifications travel as DTO data — no PHP serialization is involved. Implement `Crustum\Notification\DtoNotificationInterface` on queued notifications, in one of two shapes:
+
+- DTO-shaped: public constructor-promoted properties holding JSON-safe scalars and arrays. The queue payload is built from those properties and the notification is reconstructed through its constructor.
+- Custom mapping: implement `JsonSerializable` for extraction and a static `createFromArray(array $data, bool $nested)` factory for reconstruction (the Cake DTO convention). Represent entities by their ids in the data and refetch them in `createFromArray()`; a missing entity surfaces through the notification's `deleteWhenMissingModels()` setting.
+
+Queueing a notification that does not implement the interface is rejected loudly. Anonymous (on-demand) queued notifications carry their channel routes in the queue envelope and are delivered per channel like entity recipients. When upgrading, drain the queue before deploying: jobs queued in the previous format are rejected rather than executed.
+
 #### Delaying Notifications
 
 If you would like to delay the delivery of the notification, you may use the `delay()` method on your notification instantiation:

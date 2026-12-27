@@ -3,17 +3,21 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Job;
 
-use Cake\Datasource\EntityInterface;
 use Cake\Queue\Job\Message;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Channel\DatabaseChannel;
+use Crustum\Notification\Job\Dto\NotifiableData;
+use Crustum\Notification\Job\Dto\QueuedNotificationPayload;
+use Crustum\Notification\Job\Dto\SendQueuedNotificationData;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Test\TestCase\TestFailOnTimeoutNotification;
 use DateTime;
 use Interop\Queue\Processor;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use TestApp\Model\Entity\User;
 
 /**
  * SendQueuedNotificationJob Test Case
@@ -72,21 +76,13 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
-     * Test execute method with valid data
+     * Test execute method with valid DTO data
      *
      * @return void
      */
     public function testExecuteWithValidData(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $message = $this->createDtoMessage($this->makeDto());
 
         $result = $this->job->execute($message);
 
@@ -104,21 +100,13 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
-     * Test execute method with missing notifiable model
+     * Test execute rejects a payload that is not a valid DTO envelope
      *
      * @return void
      */
-    public function testExecuteWithMissingNotifiableModel(): void
+    public function testExecuteWithInvalidDtoPayloadRejects(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => '',
-            'notifiableForeignKey' => '1',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $message = $this->createInvalidDtoMessage();
 
         $result = $this->job->execute($message);
 
@@ -126,63 +114,42 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
-     * Test execute method with missing foreign key
+     * Notifiable identities validate their shape in the DTO constructor
      *
      * @return void
      */
-    public function testExecuteWithMissingForeignKey(): void
+    public function testNotifiableDataValidation(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
+        $thrown = [];
+        try {
+            new NotifiableData(kind: NotifiableData::KIND_ENTITY, foreignKey: ['1']);
+        } catch (InvalidArgumentException) {
+            $thrown[] = 'missing-model';
+        }
+        try {
+            new NotifiableData(kind: NotifiableData::KIND_ENTITY, model: 'Users');
+        } catch (InvalidArgumentException) {
+            $thrown[] = 'missing-key';
+        }
+        try {
+            new NotifiableData(kind: NotifiableData::KIND_ENTITY, model: 'Users', foreignKey: ['']);
+        } catch (InvalidArgumentException) {
+            $thrown[] = 'empty-component';
+        }
+        try {
+            new NotifiableData(kind: 'unknown-kind');
+        } catch (InvalidArgumentException) {
+            $thrown[] = 'unknown-kind';
+        }
 
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $this->assertEquals(['missing-model', 'missing-key', 'empty-component', 'unknown-kind'], $thrown);
 
-        $result = $this->job->execute($message);
-
-        $this->assertEquals(Processor::REJECT, $result);
-    }
-
-    /**
-     * Test execute method with missing notification
-     *
-     * @return void
-     */
-    public function testExecuteWithMissingNotification(): void
-    {
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => '',
-            'channels' => ['database'],
-        ]);
-
-        $result = $this->job->execute($message);
-
-        $this->assertEquals(Processor::REJECT, $result);
-    }
-
-    /**
-     * Test execute method with invalid notification data
-     *
-     * @return void
-     */
-    public function testExecuteWithInvalidNotificationData(): void
-    {
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => ['invalid' => 'array'],
-            'channels' => ['database'],
-        ]);
-
-        $result = $this->job->execute($message);
-
-        $this->assertEquals(Processor::REJECT, $result);
+        $zeroKey = new NotifiableData(
+            kind: NotifiableData::KIND_ENTITY,
+            model: 'Users',
+            foreignKey: ['0'],
+        );
+        $this->assertSame(['0'], $zeroKey->foreignKey);
     }
 
     /**
@@ -192,15 +159,7 @@ class SendQueuedNotificationJobTest extends TestCase
      */
     public function testExecuteWithNonExistentNotifiable(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => 'non-existent-uuid',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $message = $this->createDtoMessage($this->makeDto(foreignKey: ['non-existent-uuid']));
 
         $result = $this->job->execute($message);
 
@@ -214,19 +173,43 @@ class SendQueuedNotificationJobTest extends TestCase
      */
     public function testExecuteAcksWhenMissingNotifiableAndDeleteWhenMissingModels(): void
     {
-        $notification = (new TestJobNotification('Test Title'))->deleteWhenMissingModels();
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '999999',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $message = $this->createDtoMessage($this->makeDto(
+            foreignKey: ['999999'],
+            deleteWhenMissingModels: true,
+        ));
 
         $result = $this->job->execute($message);
 
         $this->assertEquals(Processor::ACK, $result);
+    }
+
+    /**
+     * Anonymous DTO identities restore without touching storage
+     *
+     * @return void
+     */
+    public function testExecuteAnonymousDtoAcksWithoutStoring(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $before = $notificationsTable->find()->count();
+
+        $dto = new SendQueuedNotificationData(
+            notifiable: new NotifiableData(
+                kind: NotifiableData::KIND_ANONYMOUS,
+                anonymousRoutes: ['mail' => 'ops@example.com'],
+            ),
+            notification: new QueuedNotificationPayload(
+                class: TestJobNotification::class,
+                data: ['title' => 'Test Title'],
+            ),
+            channels: ['database'],
+        );
+        $message = $this->createDtoMessage($dto);
+
+        $result = $this->job->execute($message);
+
+        $this->assertEquals(Processor::ACK, $result);
+        $this->assertSame($before, $notificationsTable->find()->count());
     }
 
     /**
@@ -269,22 +252,13 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
-     * Test execute reads failOnTimeout from message
+     * Test execute reads failOnTimeout from DTO
      *
      * @return void
      */
     public function testExecuteReadsFailOnTimeoutFromMessage(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => $serialized,
-            'channels' => ['database'],
-            'failOnTimeout' => true,
-        ]);
+        $message = $this->createDtoMessage($this->makeDto(failOnTimeout: true));
 
         $this->job->execute($message);
 
@@ -298,15 +272,7 @@ class SendQueuedNotificationJobTest extends TestCase
      */
     public function testExecuteDefaultsFailOnTimeoutToFalse(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $message = $this->createDtoMessage($this->makeDto());
 
         $this->job->execute($message);
 
@@ -326,22 +292,13 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
-     * Test execute reads countCrashesAsExceptions from message
+     * Test execute reads countCrashesAsExceptions from DTO
      *
      * @return void
      */
     public function testExecuteReadsCountCrashesAsExceptionsFromMessage(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => $serialized,
-            'channels' => ['database'],
-            'countCrashesAsExceptions' => true,
-        ]);
+        $message = $this->createDtoMessage($this->makeDto(countCrashesAsExceptions: true));
 
         $this->job->execute($message);
 
@@ -355,15 +312,7 @@ class SendQueuedNotificationJobTest extends TestCase
      */
     public function testExecuteDefaultsCountCrashesAsExceptionsToFalse(): void
     {
-        $notification = new TestJobNotification('Test Title');
-        $serialized = serialize($notification);
-
-        $message = $this->createMessage([
-            'notifiableModel' => 'Users',
-            'notifiableForeignKey' => '1',
-            'notification' => $serialized,
-            'channels' => ['database'],
-        ]);
+        $message = $this->createDtoMessage($this->makeDto());
 
         $this->job->execute($message);
 
@@ -371,32 +320,70 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
-     * Create a mock Message object
+     * Build the envelope DTO used by job tests.
      *
-     * @param array<string, mixed> $arguments Message arguments
+     * @param array<int, bool|float|int|string> $foreignKey Notifiable primary key values
+     * @param array<string, mixed> $notificationData Notification DTO data
+     * @param bool $deleteWhenMissingModels Whether missing models drop the job
+     * @param bool $failOnTimeout Whether the job should fail on timeout
+     * @param bool $countCrashesAsExceptions Whether crashes count as exceptions
+     * @return \Crustum\Notification\Job\Dto\SendQueuedNotificationData
+     */
+    protected function makeDto(
+        array $foreignKey = ['1'],
+        array $notificationData = ['title' => 'Test Title'],
+        bool $deleteWhenMissingModels = false,
+        bool $failOnTimeout = false,
+        bool $countCrashesAsExceptions = false,
+    ): SendQueuedNotificationData {
+        return new SendQueuedNotificationData(
+            notifiable: new NotifiableData(
+                kind: NotifiableData::KIND_ENTITY,
+                model: 'Users',
+                entityClass: User::class,
+                foreignKey: $foreignKey,
+            ),
+            notification: new QueuedNotificationPayload(
+                class: TestJobNotification::class,
+                data: $notificationData,
+            ),
+            channels: ['database'],
+            failOnTimeout: $failOnTimeout,
+            countCrashesAsExceptions: $countCrashesAsExceptions,
+            deleteWhenMissingModels: $deleteWhenMissingModels,
+        );
+    }
+
+    /**
+     * Create a mock Message returning the given DTO.
+     *
+     * @param \Crustum\Notification\Job\Dto\SendQueuedNotificationData $dto Envelope DTO
      * @return \Cake\Queue\Job\Message
      */
-    protected function createMessage(array $arguments): Message
+    protected function createDtoMessage(SendQueuedNotificationData $dto): Message
     {
         $message = Double::for(Message::class);
 
-        $message->allows('getArgument')
-            ->resolves(fn($key = null) => $arguments[$key] ?? null);
+        $message->allows('getDto')
+            ->resolves(fn(): SendQueuedNotificationData => $dto);
 
         return $message;
     }
 
     /**
-     * Load notifiable entity from database
+     * Create a mock Message whose DTO hydration fails.
      *
-     * @param string $model Model name
-     * @param string $foreignKey Primary key value
-     * @return \Cake\Datasource\EntityInterface
+     * @return \Cake\Queue\Job\Message
      */
-    protected function loadNotifiable(string $model, string $foreignKey): EntityInterface
+    protected function createInvalidDtoMessage(): Message
     {
-        $table = $this->getTableLocator()->get($model);
+        $message = Double::for(Message::class);
 
-        return $table->get($foreignKey);
+        $message->allows('getDto')
+            ->resolves(function (): never {
+                throw new InvalidArgumentException('Unknown DTO kind');
+            });
+
+        return $message;
     }
 }

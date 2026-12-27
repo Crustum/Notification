@@ -3,13 +3,14 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase;
 
+use Crustum\Notification\DtoNotificationInterface;
 use Crustum\Notification\Notification;
 use Crustum\Notification\ShouldQueueInterface;
 
 /**
  * Queued notification with partial viaConnections map
  */
-class TestQueuedNotificationWithViaConnections extends Notification implements ShouldQueueInterface
+class TestQueuedNotificationWithViaConnections extends Notification implements ShouldQueueInterface, DtoNotificationInterface
 {
     /**
      * Constructor

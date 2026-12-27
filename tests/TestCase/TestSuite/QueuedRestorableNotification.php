@@ -5,13 +5,15 @@ namespace Crustum\Notification\Test\TestCase\TestSuite;
 
 use Cake\Datasource\EntityInterface;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\DtoNotificationInterface;
 use Crustum\Notification\Notification;
 use Crustum\Notification\ShouldQueueInterface;
+use JsonSerializable;
 
 /**
- * Queued notification whose serialization round-trip is observable.
+ * Queued DTO notification whose queue round-trip is observable.
  */
-class QueuedRestorableNotification extends Notification implements ShouldQueueInterface
+class QueuedRestorableNotification extends Notification implements ShouldQueueInterface, DtoNotificationInterface, JsonSerializable
 {
     public string $value = 'original';
 
@@ -27,17 +29,21 @@ class QueuedRestorableNotification extends Notification implements ShouldQueueIn
     /**
      * @return array<string, string>
      */
-    public function __serialize(): array
+    public function jsonSerialize(): array
     {
         return ['value' => $this->value . '-serialized'];
     }
 
     /**
-     * @param array<string, string> $data Serialized data
-     * @return void
+     * @param array<string, mixed> $data Queue data
+     * @param bool $nested Whether the data is nested inside another DTO
+     * @return self
      */
-    public function __unserialize(array $data): void
+    public static function createFromArray(array $data, bool $nested = false): self
     {
-        $this->value = $data['value'] . '-restored';
+        $notification = new self();
+        $notification->value = ($data['value'] ?? '') . '-restored';
+
+        return $notification;
     }
 }

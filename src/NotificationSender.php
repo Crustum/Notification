@@ -10,15 +10,23 @@ use Cake\Datasource\EntityInterface;
 use Cake\Event\EventDispatcherTrait;
 use Cake\I18n\I18n;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use Cake\Queue\Dto\DtoManager;
 use Cake\Queue\QueueManager;
 use Cake\Utility\Inflector;
 use Cake\Utility\Text;
+use Closure;
 use Crustum\Notification\Channel\ChannelInterface;
 use Crustum\Notification\Event\NotificationFailedEvent;
 use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Event\NotificationSentEvent;
 use Crustum\Notification\Event\NotificationSkippedEvent;
+use Crustum\Notification\Job\Dto\NotifiableData;
+use Crustum\Notification\Job\Dto\QueuedNotificationPayload;
+use Crustum\Notification\Job\Dto\SendQueuedNotificationData;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
+use DateTimeInterface;
+use InvalidArgumentException;
+use JsonSerializable;
 use Throwable;
 use UnitEnum;
 
@@ -336,16 +344,14 @@ class NotificationSender
         $pushes = [];
 
         foreach ($notifiables as $notifiable) {
-            if (!$notifiable instanceof EntityInterface) {
-                continue;
-            }
-
             $notificationId = Text::uuid();
             $viaChannels = $this->normalizeChannels($original->via($notifiable));
 
             if ($viaChannels === []) {
                 continue;
             }
+
+            $notifiableData = $this->buildNotifiableData($notifiable);
 
             foreach ($viaChannels as $channel) {
                 $queuedNotification = clone $original;
@@ -358,20 +364,19 @@ class NotificationSender
                     $queuedNotification->locale($this->locale);
                 }
 
-                $table = $this->getTableLocator()->get($notifiable->getSource());
-                $primaryKeyField = $table->getPrimaryKey();
-                if (is_array($primaryKeyField)) {
-                    $primaryKeyField = $primaryKeyField[0];
-                }
-
-                $jobData = [
-                    'notifiableModel' => $notifiable->getSource(),
-                    'notifiableForeignKey' => (string)$notifiable->get($primaryKeyField),
-                    'notification' => serialize($queuedNotification),
-                    'channels' => [$channel],
-                    'failOnTimeout' => $queuedNotification->shouldFailOnTimeout(),
-                    'countCrashesAsExceptions' => $queuedNotification->shouldCountCrashesAsExceptions(),
-                ];
+                $jobData = new SendQueuedNotificationData(
+                    notifiable: $notifiableData,
+                    notification: new QueuedNotificationPayload(
+                        class: $queuedNotification::class,
+                        data: $this->extractNotificationData($queuedNotification),
+                        id: $queuedNotification->getId(),
+                        locale: $queuedNotification->getLocale(),
+                    ),
+                    channels: [$channel],
+                    failOnTimeout: $queuedNotification->shouldFailOnTimeout(),
+                    countCrashesAsExceptions: $queuedNotification->shouldCountCrashesAsExceptions(),
+                    deleteWhenMissingModels: $queuedNotification->shouldDeleteWhenMissingModels(),
+                );
 
                 $connection = $queuedNotification->getConnection();
                 if (method_exists($queuedNotification, 'viaConnections')) {
@@ -420,6 +425,134 @@ class NotificationSender
         }
 
         $pushJobs();
+    }
+
+    /**
+     * Build the notifiable identity carried in the queue envelope.
+     *
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Notifiable entity
+     * @return \Crustum\Notification\Job\Dto\NotifiableData
+     * @throws \InvalidArgumentException When the notifiable cannot be identified for queueing
+     */
+    protected function buildNotifiableData(EntityInterface|AnonymousNotifiable $notifiable): NotifiableData
+    {
+        if ($notifiable instanceof AnonymousNotifiable) {
+            return new NotifiableData(
+                kind: NotifiableData::KIND_ANONYMOUS,
+                anonymousRoutes: $notifiable->routes(),
+            );
+        }
+
+        $source = $notifiable->getSource();
+        if ($source === '') {
+            throw new InvalidArgumentException('Queued notifications require a notifiable entity with a source.');
+        }
+
+        $table = $this->getTableLocator()->get($source);
+        $foreignKey = [];
+        foreach ((array)$table->getPrimaryKey() as $field) {
+            $value = $notifiable->get($field);
+            if ($value === null) {
+                throw new InvalidArgumentException('Queued notifications require a persisted notifiable entity.');
+            }
+            $foreignKey[] = NotifiableData::normalizeKeyComponent($value);
+        }
+
+        $relations = array_values(array_intersect(
+            $notifiable->getVisible(),
+            $table->associations()->keys(),
+        ));
+
+        return new NotifiableData(
+            kind: NotifiableData::KIND_ENTITY,
+            model: $source,
+            entityClass: $notifiable::class,
+            foreignKey: $foreignKey,
+            connection: $table->getConnection()->configName(),
+            relations: $relations,
+        );
+    }
+
+    /**
+     * Extract the DTO data carried for a queued notification.
+     *
+     * Custom-mapping notifications provide data via `jsonSerialize()`;
+     * DTO-shaped notifications provide their public properties. Both
+     * hydrate back through Cake Queue DTO handling in the job.
+     *
+     * @param \Crustum\Notification\Notification $notification Notification to extract
+     * @return array<string, mixed>
+     * @throws \InvalidArgumentException When the notification is not a DTO notification or its data cannot travel
+     */
+    protected function extractNotificationData(Notification $notification): array
+    {
+        if (!$notification instanceof DtoNotificationInterface) {
+            throw new InvalidArgumentException(sprintf(
+                'Queued notification `%s` must implement %s to travel as queue DTO data.',
+                $notification::class,
+                DtoNotificationInterface::class,
+            ));
+        }
+
+        if ($notification instanceof JsonSerializable && method_exists($notification, 'createFromArray')) {
+            $data = $notification->jsonSerialize();
+            if (!is_array($data)) {
+                throw new InvalidArgumentException('Notification jsonSerialize() must return an array for queueing.');
+            }
+        } else {
+            $this->assertDtoExtractable(get_object_vars($notification));
+            $data = DtoManager::serialize($notification);
+        }
+
+        foreach ($data as $value) {
+            NotifiableData::assertJsonSafe($value);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Reject raw DTO property values that cannot survive queue transport.
+     *
+     * Entities and date-time objects must be represented by ids or
+     * strings in DTO data instead of being flattened silently.
+     *
+     * @param mixed $value Value to check
+     * @throws \InvalidArgumentException When the value cannot travel in the queue payload
+     */
+    protected function assertDtoExtractable(mixed $value): void
+    {
+        if ($value === null || is_bool($value) || is_int($value) || is_float($value) || is_string($value)) {
+            return;
+        }
+        if (is_array($value)) {
+            foreach ($value as $nested) {
+                $this->assertDtoExtractable($nested);
+            }
+
+            return;
+        }
+        if ($value instanceof EntityInterface) {
+            throw new InvalidArgumentException('Entities in queued notification DTO data must be represented by their ids.');
+        }
+        if ($value instanceof DateTimeInterface) {
+            throw new InvalidArgumentException('Date-time values in queued notification DTO data must be represented as strings.');
+        }
+        if ($value instanceof Closure || is_resource($value)) {
+            throw new InvalidArgumentException('Closures and resources cannot travel in queued notification DTO data.');
+        }
+        if (is_object($value)) {
+            if ($value instanceof JsonSerializable) {
+                return;
+            }
+            foreach (get_object_vars($value) as $nested) {
+                $this->assertDtoExtractable($nested);
+            }
+
+            return;
+        }
+
+        throw new InvalidArgumentException('Queued notification DTO data must contain only scalars and arrays.');
     }
 
     /**

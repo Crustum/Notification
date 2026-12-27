@@ -8,7 +8,6 @@ use Cake\Event\EventManager;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Channel\DatabaseChannel;
 use Crustum\Notification\Registry\ChannelRegistry;
-use ReflectionClass;
 
 /**
  * ChannelRegistry Test
@@ -17,20 +16,6 @@ use ReflectionClass;
  */
 class ChannelRegistryTest extends TestCase
 {
-    /**
-     * Reset discovery flag before each test
-     *
-     * @return void
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $reflection = new ReflectionClass(ChannelRegistry::class);
-        $property = $reflection->getProperty('_discoveryDispatched');
-        $property->setValue(null, false);
-    }
-
     /**
      * Test discovery event is dispatched
      *
@@ -83,5 +68,35 @@ class ChannelRegistryTest extends TestCase
         $this->assertTrue($registry->has('test'));
 
         EventManager::instance()->off('Notification.Registry.discover');
+    }
+
+    /**
+     * A replacement registry still runs discovery for itself.
+     *
+     * @return void
+     */
+    public function testSecondRegistryStillDispatchesDiscovery(): void
+    {
+        $subjects = [];
+
+        EventManager::instance()->on(
+            'Notification.Registry.discover',
+            function (Event $event) use (&$subjects): void {
+                $subjects[] = $event->getSubject();
+            },
+        );
+
+        try {
+            $first = new ChannelRegistry();
+            $first->dispatchDiscoveryEvent();
+            $first->dispatchDiscoveryEvent();
+
+            $second = new ChannelRegistry();
+            $second->dispatchDiscoveryEvent();
+        } finally {
+            EventManager::instance()->off('Notification.Registry.discover');
+        }
+
+        $this->assertSame([$first, $second], $subjects);
     }
 }

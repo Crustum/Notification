@@ -98,6 +98,7 @@ class NotificationManager
     public static function setRegistry(ChannelRegistry $registry): void
     {
         static::$_registry = $registry;
+        $registry->dispatchDiscoveryEvent();
     }
 
     /**

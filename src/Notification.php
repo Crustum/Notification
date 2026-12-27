@@ -95,6 +95,13 @@ abstract class Notification
     protected bool $countCrashesAsExceptions = false;
 
     /**
+     * Whether queued dispatch should wait for the transaction commit
+     *
+     * @var bool
+     */
+    protected bool $afterCommit = false;
+
+    /**
      * Get the notification delivery channels
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
@@ -285,6 +292,29 @@ abstract class Notification
     public function shouldCountCrashesAsExceptions(): bool
     {
         return $this->countCrashesAsExceptions;
+    }
+
+    /**
+     * Set whether queued dispatch should wait for the transaction commit
+     *
+     * @param bool $value True to dispatch queued jobs only after commit
+     * @return $this
+     */
+    public function afterCommit(bool $value = true)
+    {
+        $this->afterCommit = $value;
+
+        return $this;
+    }
+
+    /**
+     * Whether queued dispatch should wait for the transaction commit
+     *
+     * @return bool
+     */
+    public function shouldDispatchAfterCommit(): bool
+    {
+        return $this->afterCommit;
     }
 
     /**

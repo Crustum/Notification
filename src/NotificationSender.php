@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Crustum\Notification;
 
 use BackedEnum;
+use Cake\Database\Connection;
+use Cake\Datasource\ConnectionManager;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventDispatcherTrait;
 use Cake\I18n\I18n;
@@ -336,6 +338,7 @@ class NotificationSender
     {
         $notifiables = $this->formatNotifiables($notifiables);
         $original = clone $notification;
+        $pushes = [];
 
         foreach ($notifiables as $notifiable) {
             if (!$notifiable instanceof EntityInterface) {
@@ -398,13 +401,30 @@ class NotificationSender
                     $options['delay'] = $queuedNotification->getDelay();
                 }
 
+                $pushes[] = [$jobData, $options];
+            }
+        }
+
+        $pushJobs = static function () use ($pushes): void {
+            foreach ($pushes as [$jobData, $options]) {
                 QueueManager::push(
                     SendQueuedNotificationJob::class,
                     $jobData,
                     $options,
                 );
             }
+        };
+
+        if ($original->shouldDispatchAfterCommit()) {
+            $dbConnection = ConnectionManager::get('default');
+            if ($dbConnection instanceof Connection) {
+                $dbConnection->afterCommit($pushJobs);
+
+                return;
+            }
         }
+
+        $pushJobs();
     }
 
     /**

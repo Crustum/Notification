@@ -282,4 +282,25 @@ class NotificationTest extends TestCase
 
         $this->assertFalse($notification->shouldCountCrashesAsExceptions());
     }
+
+    /**
+     * Test afterCommit defaults to false and its setter is fluent
+     *
+     * @return void
+     */
+    public function testAfterCommitDefaultsAndFluentSetter(): void
+    {
+        $notification = new TestNotification();
+
+        $this->assertFalse($notification->shouldDispatchAfterCommit());
+
+        $result = $notification->afterCommit();
+
+        $this->assertSame($notification, $result);
+        $this->assertTrue($notification->shouldDispatchAfterCommit());
+
+        $notification->afterCommit(false);
+
+        $this->assertFalse($notification->shouldDispatchAfterCommit());
+    }
 }

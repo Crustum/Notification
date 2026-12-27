@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase;
 
+use Cake\Database\Connection;
+use Cake\Datasource\ConnectionManager;
 use Cake\I18n\I18n;
 use Cake\ORM\Entity;
 use Cake\ORM\Exception\PersistenceFailedException;
@@ -1017,5 +1019,79 @@ class NotificationSenderTest extends TestCase
         $queued = unserialize($jobs[0]['data']['notification']);
         $this->assertInstanceOf(Notification::class, $queued);
         $this->assertSame('de', $queued->getLocale());
+    }
+
+    /**
+     * After-commit queued notifications push only on transaction commit.
+     *
+     * @return void
+     */
+    public function testQueuedAfterCommitNotificationWaitsForCommit(): void
+    {
+        $sender = new NotificationSender();
+        $notification = (new TestQueuedDatabaseNotification())->afterCommit();
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $connection = ConnectionManager::get('default');
+        $this->assertInstanceOf(Connection::class, $connection);
+        $connection->transactional(
+            function () use ($sender, $entity, $notification): void {
+                $sender->send($entity, $notification);
+                $this->assertJobCount(0);
+            },
+        );
+
+        $this->assertJobCount(1);
+    }
+
+    /**
+     * After-commit queued notifications are discarded on rollback.
+     *
+     * @return void
+     */
+    public function testQueuedAfterCommitNotificationDiscardedOnRollback(): void
+    {
+        $sender = new NotificationSender();
+        $notification = (new TestQueuedDatabaseNotification())->afterCommit();
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $connection = ConnectionManager::get('default');
+        $this->assertInstanceOf(Connection::class, $connection);
+
+        try {
+            $connection->transactional(
+                function () use ($sender, $entity, $notification): void {
+                    $sender->send($entity, $notification);
+                    throw new RuntimeException('rollback please');
+                },
+            );
+            $this->fail('Expected transaction to roll back');
+        } catch (RuntimeException) {
+        }
+
+        $this->assertJobCount(0);
+    }
+
+    /**
+     * After-commit queued notifications dispatch immediately outside
+     * a transaction.
+     *
+     * @return void
+     */
+    public function testQueuedAfterCommitNotificationDispatchesImmediatelyWithoutTransaction(): void
+    {
+        $sender = new NotificationSender();
+        $notification = (new TestQueuedDatabaseNotification())->afterCommit();
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->send($entity, $notification);
+
+        $this->assertJobCount(1);
     }
 }

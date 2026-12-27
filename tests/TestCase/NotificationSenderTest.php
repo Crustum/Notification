@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase;
 
+use Cake\I18n\I18n;
 use Cake\ORM\Entity;
+use Cake\ORM\Exception\PersistenceFailedException;
 use Cake\Queue\QueueManager;
 use Cake\Queue\TestSuite\QueueTrait as TestQueueTrait;
 use Cake\Queue\TestSuite\TestQueueClient;
@@ -115,6 +117,116 @@ class NotificationSenderTest extends TestCase
         $this->assertEquals('Users', $saved->model);
         $this->assertEquals('1', $saved->foreign_key);
         $this->assertEquals(['message' => 'Test message'], $saved->data);
+    }
+
+    /**
+     * Entity getter form of the preferred locale is honoured.
+     *
+     * @return void
+     */
+    public function testSendNowUsesEntityGetPreferredLocale(): void
+    {
+        $sender = new NotificationSender();
+
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            public function getPreferredLocale(): string
+            {
+                return 'es';
+            }
+        };
+        $entity->setSource('Users');
+
+        $capturedLocale = null;
+        $sender->getEventManager()->on('Model.Notification.sending', function () use (&$capturedLocale): void {
+            $capturedLocale = I18n::getLocale();
+        });
+
+        $sender->sendNow($entity, new TestDatabaseNotification());
+
+        $this->assertSame('es', $capturedLocale);
+    }
+
+    /**
+     * Anonymous notifiables are skipped silently for the database channel.
+     *
+     * @return void
+     */
+    public function testSendNowSkipsDatabaseChannelForAnonymousNotifiable(): void
+    {
+        $sender = new NotificationSender();
+        $anonymous = new AnonymousNotifiable();
+
+        $fired = [];
+        foreach (['sending', 'sent', 'skipped', 'failed'] as $name) {
+            $sender->getEventManager()->on('Model.Notification.' . $name, function () use (&$fired, $name): void {
+                $fired[] = $name;
+            });
+        }
+
+        $sender->sendNow($anonymous, new TestDatabaseNotification());
+
+        $this->assertSame([], $fired);
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $saved = $notificationsTable->find()
+            ->where(['type' => TestDatabaseNotification::class])
+            ->first();
+        $this->assertNull($saved);
+    }
+
+    /**
+     * A sending listener setting a false result cancels the send.
+     *
+     * @return void
+     */
+    public function testSendNowCancelledBySendingListenerReturningFalse(): void
+    {
+        $sender = new NotificationSender();
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->getEventManager()->on('Model.Notification.sending', function ($event): void {
+            $event->setResult(false);
+        });
+
+        $sender->sendNow($entity, new TestDatabaseNotification());
+
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $saved = $notificationsTable->find()
+            ->where(['type' => TestDatabaseNotification::class])
+            ->first();
+        $this->assertNull($saved);
+    }
+
+    /**
+     * A rejected database save surfaces as failure, not as sent.
+     *
+     * @return void
+     */
+    public function testSendNowFailsWhenDatabaseSaveIsRejected(): void
+    {
+        $sender = new NotificationSender();
+        $entity = new Entity([]);
+        $entity->setSource('Users');
+
+        $notification = new TestDatabaseNotification();
+
+        $fired = [];
+        foreach (['sent', 'failed'] as $name) {
+            $sender->getEventManager()->on('Model.Notification.' . $name, function () use (&$fired, $name): void {
+                $fired[] = $name;
+            });
+        }
+
+        $thrown = null;
+        try {
+            $sender->sendNow($entity, $notification);
+        } catch (Throwable $e) {
+            $thrown = $e;
+        }
+
+        $this->assertInstanceOf(PersistenceFailedException::class, $thrown);
+        $this->assertSame(['failed'], $fired);
     }
 
     /**
@@ -434,7 +546,7 @@ class NotificationSenderTest extends TestCase
     {
         $sender = new NotificationSender();
         $notification = new TestDatabaseNotification();
-        $notification->setId('custom-id-123');
+        $notification->setId('123e4567-e89b-12d3-a456-426614174000');
 
         $entity = new Entity(['id' => 1]);
         $entity->setSource('Users');
@@ -446,7 +558,7 @@ class NotificationSenderTest extends TestCase
 
         $sender->sendNow($entity, $notification);
 
-        $this->assertEquals('custom-id-123', $notificationId);
+        $this->assertEquals('123e4567-e89b-12d3-a456-426614174000', $notificationId);
     }
 
     /**
@@ -503,6 +615,41 @@ class NotificationSenderTest extends TestCase
 
         $this->assertTrue($skippedEventFired, 'Skipped event should have been dispatched');
         $this->assertFalse($sentEventFired, 'Sent event should not have been dispatched');
+    }
+
+    /**
+     * shouldSend() is evaluated before the sending event is dispatched.
+     *
+     * @return void
+     */
+    public function testShouldSendIsEvaluatedBeforeSendingEvent(): void
+    {
+        $sender = new NotificationSender();
+        $notification = new class extends TestDatabaseNotification {
+            public static int $shouldSendCalls = 0;
+
+            public function shouldSend($notifiable, string $channel): bool
+            {
+                static::$shouldSendCalls++;
+
+                return false;
+            }
+        };
+        $notificationClass = $notification::class;
+        $notificationClass::$shouldSendCalls = 0;
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sendingCalls = 0;
+        $sender->getEventManager()->on('Model.Notification.sending', function () use (&$sendingCalls): void {
+            $sendingCalls++;
+        });
+
+        $sender->sendNow($entity, $notification);
+
+        $this->assertSame(1, $notificationClass::$shouldSendCalls);
+        $this->assertSame(0, $sendingCalls);
     }
 
     /**

@@ -303,13 +303,19 @@ class NotificationManager
     /**
      * Set the locale for notifications
      *
+     * The pending locale is consumed by the next static send, and the
+     * returned sender can also be chained directly:
+     * `NotificationManager::locale('es')->send($users, $notification)`.
+     *
      * @param string $locale Locale code
-     * @return void
+     * @return \Crustum\Notification\NotificationSender Sender carrying the selected locale
      */
-    public static function locale(string $locale): void
+    public static function locale(string $locale): NotificationSender
     {
         static::$_locale = $locale;
         static::clearSenderCache();
+
+        return static::getSender($locale);
     }
 
     /**

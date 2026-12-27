@@ -37,9 +37,9 @@ class NotificationSender
     /**
      * Whether a notification failed event has been dispatched for the current channel send
      *
-     * Channels that dispatch `Model.Notification.failed` themselves and then
-     * throw must mark the event via `markFailedEventDispatched()` so the
-     * sender does not dispatch it a second time.
+     * Set when a `Model.Notification.failed` event is dispatched through
+     * this sender's event manager during a channel send, so the sender
+     * does not dispatch it a second time from its catch block.
      *
      * @var bool
      */
@@ -53,6 +53,9 @@ class NotificationSender
     public function __construct(?string $locale = null)
     {
         $this->locale = $locale;
+        $this->getEventManager()->on('Model.Notification.failed', function (): void {
+            $this->failedEventWasDispatched = true;
+        });
     }
 
     /**
@@ -157,6 +160,10 @@ class NotificationSender
      */
     protected function sendToNotifiable(EntityInterface|AnonymousNotifiable $notifiable, string $id, Notification $notification, string $channel): mixed
     {
+        if ($channel === 'database' && $notifiable instanceof AnonymousNotifiable) {
+            return null;
+        }
+
         if (!$notification->getId()) {
             $notification->setId($id);
         }
@@ -213,17 +220,21 @@ class NotificationSender
      */
     protected function shouldSendNotification(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification, string $channel): bool
     {
+        if (!$notification->shouldSend($notifiable, $channel)) {
+            return false;
+        }
+
         $event = $this->dispatchEvent('Model.Notification.sending', [
             'notifiable' => $notifiable,
             'notification' => $notification,
             'channel' => $channel,
         ]);
 
-        if ($event->isStopped()) {
+        if ($event->isStopped() || $event->getResult() === false) {
             return false;
         }
 
-        return $notification->shouldSend($notifiable, $channel);
+        return true;
     }
 
     /**
@@ -260,6 +271,17 @@ class NotificationSender
 
         if (method_exists($notifiable, 'preferredLocale')) {
             return $notifiable->preferredLocale();
+        }
+
+        if (method_exists($notifiable, 'getPreferredLocale')) {
+            return $notifiable->getPreferredLocale();
+        }
+
+        if ($notifiable instanceof EntityInterface) {
+            $locale = $notifiable->get('preferred_locale') ?? $notifiable->get('preferredLocale');
+            if (is_string($locale) && $locale !== '') {
+                return $locale;
+            }
         }
 
         return null;

@@ -211,6 +211,28 @@ class NotificationManagerTest extends TestCase
     }
 
     /**
+     * Chained locale selection returns a sender that can send immediately.
+     *
+     * @return void
+     */
+    public function testLocaleChainingSendsWithSelectedLocale(): void
+    {
+        TestNotificationSender::replaceAllSenders();
+        TestNotificationSender::clearNotifications();
+
+        $anonymous = NotificationManager::route('mail', 'test@example.com');
+
+        NotificationManager::locale('fr')->sendNow($anonymous, new TestNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+
+        $this->assertCount(1, $notifications);
+        $this->assertSame('fr', $notifications[0]['locale']);
+
+        TestNotificationSender::clearNotifications();
+    }
+
+    /**
      * Tear down static manager state
      *
      * @return void

@@ -97,10 +97,22 @@ trait NotifiableTrait
      */
     public function markNotificationAsRead(object $entity, string $notificationId): bool
     {
+        if (!$entity instanceof EntityInterface) {
+            return false;
+        }
+
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
+        $primaryKey = $this->getPrimaryKey();
+        if (is_array($primaryKey)) {
+            $primaryKey = $primaryKey[0];
+        }
 
-        return $notificationsTable->markAsRead($notificationId);
+        return $notificationsTable->markAsRead(
+            $notificationId,
+            $entity->getSource() ?: $this->getRegistryAlias(),
+            (string)$entity->get($primaryKey),
+        );
     }
 
     /**
@@ -119,7 +131,7 @@ trait NotifiableTrait
         }
 
         return $notificationsTable->markAllAsRead(
-            $this->getAlias(),
+            ($entity->getSource() ?: $this->getRegistryAlias()),
             (string)$entity->get($primaryKey),
         );
     }
@@ -142,8 +154,9 @@ trait NotifiableTrait
 
         /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
         return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
-            ->find('unread');
+            ->find('forModel', model: ($entity->getSource() ?: $this->getRegistryAlias()), foreign_key: (string)$entity->get($primaryKey))
+            ->find('unread')
+            ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
     }
 
     /**
@@ -164,7 +177,8 @@ trait NotifiableTrait
 
         /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
         return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
-            ->find('read');
+            ->find('forModel', model: ($entity->getSource() ?: $this->getRegistryAlias()), foreign_key: (string)$entity->get($primaryKey))
+            ->find('read')
+            ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
     }
 }

@@ -49,12 +49,13 @@ class NotifiableBehavior extends Behavior
     {
         parent::initialize($config);
 
-        $modelName = $this->_table->getAlias();
+        $modelName = $this->_table->getRegistryAlias();
 
         $this->_table->hasMany('Notifications', [
             'className' => 'Crustum/Notification.Notifications',
             'foreignKey' => 'foreign_key',
             'conditions' => ['Notifications.model' => $modelName],
+            'sort' => ['Notifications.created' => 'DESC'],
             'dependent' => true,
             'cascadeCallbacks' => true,
         ]);

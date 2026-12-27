@@ -142,19 +142,32 @@ class NotificationsTable extends Table
     /**
      * Mark a single notification as read
      *
+     * Optionally scoped to an owning model and foreign key; a scoped
+     * call only matches notifications owned by that entity.
+     *
      * @param string $id Notification ID
+     * @param string|null $model Owning model name when scoping to an owner
+     * @param string|null $foreignKey Owning entity key when scoping to an owner
      * @return bool True if marked as read, false otherwise
      */
-    public function markAsRead(string $id): bool
+    public function markAsRead(string $id, ?string $model = null, ?string $foreignKey = null): bool
     {
-        $notification = $this->get($id);
-        if ($notification->read_at === null) {
-            $notification->read_at = new DateTime();
-
-            return (bool)$this->save($notification);
+        $query = $this->find()->where(['id' => $id]);
+        if ($model !== null) {
+            $query->where(['model' => $model]);
+        }
+        if ($foreignKey !== null) {
+            $query->where(['foreign_key' => $foreignKey]);
         }
 
-        return false;
+        $notification = $query->first();
+        if ($notification === null || $notification->get('read_at') !== null) {
+            return false;
+        }
+
+        $notification->set('read_at', new DateTime());
+
+        return (bool)$this->save($notification);
     }
 
     /**
@@ -196,18 +209,31 @@ class NotificationsTable extends Table
     /**
      * Mark a single notification as unread
      *
+     * Optionally scoped to an owning model and foreign key; a scoped
+     * call only matches notifications owned by that entity.
+     *
      * @param string $id Notification ID
+     * @param string|null $model Owning model name when scoping to an owner
+     * @param string|null $foreignKey Owning entity key when scoping to an owner
      * @return bool True if marked as unread, false otherwise
      */
-    public function markAsUnread(string $id): bool
+    public function markAsUnread(string $id, ?string $model = null, ?string $foreignKey = null): bool
     {
-        $notification = $this->get($id);
-        if ($notification->read_at !== null) {
-            $notification->read_at = null;
-
-            return (bool)$this->save($notification);
+        $query = $this->find()->where(['id' => $id]);
+        if ($model !== null) {
+            $query->where(['model' => $model]);
+        }
+        if ($foreignKey !== null) {
+            $query->where(['foreign_key' => $foreignKey]);
         }
 
-        return false;
+        $notification = $query->first();
+        if ($notification === null || $notification->get('read_at') === null) {
+            return false;
+        }
+
+        $notification->set('read_at', null);
+
+        return (bool)$this->save($notification);
     }
 }

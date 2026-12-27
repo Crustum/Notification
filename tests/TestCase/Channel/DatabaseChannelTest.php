@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Channel;
 
+use Cake\Datasource\FactoryLocator;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Channel\DatabaseChannel;
+use Crustum\Notification\Model\Table\NotificationsTable;
+use Crustum\Notification\Notification;
 
 /**
  * DatabaseChannel Test Case
@@ -45,5 +48,46 @@ class DatabaseChannelTest extends TestCase
         $this->assertEquals('99', $result->foreign_key);
         $this->assertEquals(SimpleTestNotification::class, $result->type);
         $this->assertEquals(['test' => 'data'], $result->data);
+    }
+
+    /**
+     * A custom database route on the entity controls storage.
+     *
+     * @return void
+     */
+    public function testSendUsesEntityDatabaseRoute(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CustomNotifications');
+        $locator->setConfig('CustomNotifications', [
+            'className' => NotificationsTable::class,
+            'table' => 'notifications',
+        ]);
+
+        try {
+            $entity = new class (['id' => 7]) extends Entity
+            {
+                public bool $databaseRouteCalled = false;
+
+                public function routeNotificationForDatabase(?Notification $notification = null): mixed
+                {
+                    $this->databaseRouteCalled = true;
+                    $locator = FactoryLocator::get('Table');
+
+                    return $locator->get('CustomNotifications');
+                }
+            };
+            $entity->setSource('Users');
+
+            $channel = new DatabaseChannel();
+            $result = $channel->send($entity, new SimpleTestNotification());
+
+            $this->assertTrue($entity->databaseRouteCalled);
+            $this->assertNotFalse($result);
+            $custom = $locator->get('CustomNotifications');
+            $this->assertSame(1, $custom->find()->where(['foreign_key' => '7'])->count());
+        } finally {
+            $locator->remove('CustomNotifications');
+        }
     }
 }

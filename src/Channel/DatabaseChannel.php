@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace Crustum\Notification\Channel;
 
 use Cake\Datasource\EntityInterface;
+use Cake\ORM\Association;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use Cake\ORM\Table;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Notification;
 
@@ -42,7 +44,8 @@ class DatabaseChannel implements ChannelInterface
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification
      * @param \Crustum\Notification\Notification $notification The notification to send
-     * @return \Crustum\Notification\Model\Entity\Notification|false|null The saved notification entity, false on failure, or null if AnonymousNotifiable
+     * @return \Cake\Datasource\EntityInterface|null The saved notification entity, or null if AnonymousNotifiable
+     * @throws \Cake\ORM\Exception\PersistenceFailedException When the notification cannot be persisted
      */
     public function send(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): mixed
     {
@@ -50,18 +53,52 @@ class DatabaseChannel implements ChannelInterface
             return null;
         }
 
-        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
-        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $notificationsTable = $this->resolveTargetTable($notifiable, $notification);
 
         $entity = $notificationsTable->newEntity($this->buildPayload($notifiable, $notification));
+        if ($notification->getId()) {
+            $entity->set('id', $notification->getId());
+        }
 
-        $saved = $notificationsTable->save($entity);
+        $saved = $notificationsTable->saveOrFail($entity);
 
-        if ($saved && $saved->id && $saved->id !== $notification->getId()) {
-            $notification->setId($saved->id);
+        if ($saved->get('id') && $saved->get('id') !== $notification->getId()) {
+            $notification->setId($saved->get('id'));
         }
 
         return $saved;
+    }
+
+    /**
+     * Resolve the table notifications are written to.
+     *
+     * A custom `routeNotificationForDatabase()` on the entity may return
+     * a table, an association, or a table alias string; otherwise the
+     * plugin notifications table is used.
+     *
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification
+     * @param \Crustum\Notification\Notification $notification The notification to send
+     * @return \Cake\ORM\Table The resolved target table
+     */
+    protected function resolveTargetTable(EntityInterface|AnonymousNotifiable $notifiable, Notification $notification): Table
+    {
+        if (method_exists($notifiable, 'routeNotificationForDatabase')) {
+            $route = $notifiable->routeNotificationForDatabase($notification);
+            if ($route instanceof Table) {
+                return $route;
+            }
+            if ($route instanceof Association) {
+                return $route->getTarget();
+            }
+            if (is_string($route) && $route !== '') {
+                return $this->getTableLocator()->get($route);
+            }
+        }
+
+        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+
+        return $notificationsTable;
     }
 
     /**

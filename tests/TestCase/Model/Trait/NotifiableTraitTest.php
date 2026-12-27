@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Crustum\Notification\Test\TestCase\Model\Trait;
 
 use Cake\I18n\DateTime;
+use Cake\ORM\Association\HasMany;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
@@ -25,6 +26,7 @@ class NotifiableTraitTest extends TestCase
      */
     protected array $fixtures = [
         'plugin.Crustum/Notification.Notifications',
+        'plugin.Crustum/Notification.Users',
     ];
 
     /**
@@ -210,6 +212,95 @@ class NotifiableTraitTest extends TestCase
 
         $saved = $notificationsTable->get($notificationId);
         $this->assertNotNull($saved->get('read_at'));
+    }
+
+    /**
+     * Another entity cannot mark someone else's notification as read.
+     *
+     * @return void
+     */
+    public function testMarkNotificationAsReadRejectsWrongOwner(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $notification = $notificationsTable->newEntity([
+            'type' => TestDatabaseNotification::class,
+            'model' => 'Users',
+            'foreign_key' => '1',
+            'data' => ['message' => 'Test'],
+        ]);
+        $savedNotification = $notificationsTable->save($notification);
+        $this->assertNotFalse($savedNotification, 'Notification should be saved');
+        $notificationId = $savedNotification->get('id');
+
+        $otherUser = new Entity(['id' => 2]);
+        $result = $this->Users->markNotificationAsRead($otherUser, $notificationId);
+
+        $this->assertFalse($result);
+        $saved = $notificationsTable->get($notificationId);
+        $this->assertNull($saved->get('read_at'));
+    }
+
+    /**
+     * Read queries scope by the entity source the write path stores.
+     *
+     * @return void
+     */
+    public function testUnreadNotificationsUsesEntitySource(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $notification = $notificationsTable->newEntity([
+            'type' => TestDatabaseNotification::class,
+            'model' => 'users',
+            'foreign_key' => '1',
+            'data' => ['message' => 'Source scoped'],
+        ]);
+        $this->assertNotFalse($notificationsTable->save($notification));
+
+        $user = new Entity(['id' => 1]);
+        $user->setSource('users');
+
+        $unread = $this->Users->unreadNotifications($user);
+        $this->assertSame(1, $unread->count());
+    }
+
+    /**
+     * Notifications are ordered latest first.
+     *
+     * @return void
+     */
+    public function testNotificationsOrderedLatestFirst(): void
+    {
+        $table = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $connection = $table->getConnection();
+        foreach (
+            [
+            ['id' => 'aaaaaaaa-0000-4000-8000-000000000001', 'created' => '2024-01-01 10:00:00'],
+            ['id' => 'ffffffff-0000-4000-8000-000000000002', 'created' => '2024-06-01 10:00:00'],
+            ] as $row
+        ) {
+            $connection->insert('notifications', [
+                'id' => $row['id'],
+                'model' => 'Users',
+                'foreign_key' => '1',
+                'type' => TestDatabaseNotification::class,
+                'data' => '{"message":"Ordered"}',
+                'read_at' => null,
+                'created' => $row['created'],
+                'modified' => $row['created'],
+            ]);
+        }
+
+        $user = $this->Users->get(1);
+
+        $unread = $this->Users->unreadNotifications($user)->all()->toList();
+        $this->assertSame('ffffffff-0000-4000-8000-000000000002', $unread[0]->id);
+
+        $association = $this->Users->getAssociation('Notifications');
+        $this->assertInstanceOf(HasMany::class, $association);
+        $this->assertSame(
+            ['Notifications.created' => 'DESC'],
+            $association->getSort(),
+        );
     }
 
     /**

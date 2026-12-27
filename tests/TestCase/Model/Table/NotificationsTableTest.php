@@ -66,7 +66,7 @@ class NotificationsTableTest extends TestCase
         $results = $query->all()->extract('id')->toArray();
 
         $this->assertCount(1, $results);
-        $this->assertContains('notification-read-1', $results);
+        $this->assertContains('a1111111-1111-4111-8111-111111111111', $results);
     }
 
     /**
@@ -80,8 +80,8 @@ class NotificationsTableTest extends TestCase
         $results = $query->all()->extract('id')->toArray();
 
         $this->assertCount(2, $results);
-        $this->assertContains('notification-unread-1', $results);
-        $this->assertContains('notification-unread-2', $results);
+        $this->assertContains('b2222222-2222-4222-8222-222222222222', $results);
+        $this->assertContains('c3333333-3333-4333-8333-333333333333', $results);
     }
 
     /**

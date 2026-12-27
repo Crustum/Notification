@@ -552,6 +552,98 @@ class NotificationSenderTest extends TestCase
     }
 
     /**
+     * Enum channel elements in via() resolve to their channel names.
+     *
+     * @return void
+     */
+    public function testViaWithEnumChannelIsResolved(): void
+    {
+        $sender = new NotificationSender();
+        $notification = new class extends TestDatabaseNotification {
+            /**
+             * @return array<string|\UnitEnum>
+             */
+            public function via($notifiable): array
+            {
+                return [TestChannelName::Database];
+            }
+        };
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->sendNow($entity, $notification);
+
+        $count = $this->getTableLocator()->get('Crustum/Notification.Notifications')
+            ->find()
+            ->where(['type' => $notification::class])
+            ->count();
+        $this->assertEquals(1, $count);
+    }
+
+    /**
+     * Empty-string channel elements in via() are skipped.
+     *
+     * @return void
+     */
+    public function testViaWithEmptyStringChannelIsSkipped(): void
+    {
+        $sender = new NotificationSender();
+        $notification = new class extends TestDatabaseNotification {
+            public function via($notifiable): array
+            {
+                return ['database', ''];
+            }
+        };
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->sendNow($entity, $notification);
+
+        $count = $this->getTableLocator()->get('Crustum/Notification.Notifications')
+            ->find()
+            ->where(['type' => $notification::class])
+            ->count();
+        $this->assertEquals(1, $count);
+    }
+
+    /**
+     * A single channel returned as a string from via() is delivered.
+     *
+     * @return void
+     */
+    public function testViaWithStringReturnIsDelivered(): void
+    {
+        $sender = new NotificationSender();
+        $notification = new class extends Notification {
+            public function via($notifiable): string
+            {
+                return 'database';
+            }
+
+            /**
+             * @return array<string, string>
+             */
+            public function toDatabase($notifiable): array
+            {
+                return ['message' => 'String via'];
+            }
+        };
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $sender->sendNow($entity, $notification);
+
+        $count = $this->getTableLocator()->get('Crustum/Notification.Notifications')
+            ->find()
+            ->where(['type' => $notification::class])
+            ->count();
+        $this->assertEquals(1, $count);
+    }
+
+    /**
      * Test that sendNow uses specified channels
      *
      * @return void

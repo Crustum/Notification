@@ -53,7 +53,7 @@ final class TestNotificationSender extends NotificationSender
         $notifiables = $this->formatNotifiables($notifiables);
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $this->filterChannels($notification, $notifiable, $notification->via($notifiable));
+            $viaChannels = $this->filterChannels($notification, $notifiable, $this->normalizeChannels($notification->via($notifiable)));
 
             if ($viaChannels === []) {
                 continue;
@@ -88,7 +88,7 @@ final class TestNotificationSender extends NotificationSender
         $notifiables = $this->formatNotifiables($notifiables);
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $this->filterChannels($notification, $notifiable, $channels ?: $notification->via($notifiable));
+            $viaChannels = $this->filterChannels($notification, $notifiable, $this->normalizeChannels($channels ?: $notification->via($notifiable)));
 
             if ($viaChannels === []) {
                 continue;

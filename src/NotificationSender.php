@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Crustum\Notification;
 
+use BackedEnum;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventDispatcherTrait;
 use Cake\I18n\I18n;
@@ -17,6 +18,7 @@ use Crustum\Notification\Event\NotificationSkippedEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
 use Throwable;
+use UnitEnum;
 
 /**
  * Notification Sender
@@ -137,7 +139,7 @@ class NotificationSender
         $original = clone $notification;
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $channels ?: $original->via($notifiable);
+            $viaChannels = $this->normalizeChannels($channels ?: $original->via($notifiable));
 
             if ($viaChannels === []) {
                 continue;
@@ -256,6 +258,33 @@ class NotificationSender
     }
 
     /**
+     * Normalize a channel selection to channel name strings.
+     *
+     * Accepts a single channel name, a list of names or enum cases,
+     * and drops empty entries.
+     *
+     * @param array<string|\UnitEnum>|string|null $channels Channel selection
+     * @return array<string>
+     */
+    protected function normalizeChannels(array|string|null $channels): array
+    {
+        $normalized = [];
+        foreach ((array)$channels as $channel) {
+            if ($channel instanceof BackedEnum) {
+                $channel = (string)$channel->value;
+            } elseif ($channel instanceof UnitEnum) {
+                $channel = $channel->name;
+            }
+            if ($channel === '') {
+                continue;
+            }
+            $normalized[] = $channel;
+        }
+
+        return $normalized;
+    }
+
+    /**
      * Get the preferred locale for the notification
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
@@ -314,7 +343,7 @@ class NotificationSender
             }
 
             $notificationId = Text::uuid();
-            $viaChannels = $original->via($notifiable);
+            $viaChannels = $this->normalizeChannels($original->via($notifiable));
 
             if ($viaChannels === []) {
                 continue;

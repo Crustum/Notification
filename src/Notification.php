@@ -98,9 +98,9 @@ abstract class Notification
      * Get the notification delivery channels
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
-     * @return array<string> Array of channel names
+     * @return array<string|\UnitEnum>|string Channel names, enum cases, or a single channel name
      */
-    abstract public function via(EntityInterface|AnonymousNotifiable $notifiable): array;
+    abstract public function via(EntityInterface|AnonymousNotifiable $notifiable): array|string;
 
     /**
      * Set the notification ID

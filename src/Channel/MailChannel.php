@@ -89,9 +89,11 @@ class MailChannel implements ChannelInterface
 
         if (is_callable([$notifiable, 'routeNotificationForMail'])) {
             $route = $notifiable->routeNotificationForMail($notification);
-            if ($route) {
-                return is_array($route) ? $route : [$route];
+            if (!$route) {
+                return [];
             }
+
+            return is_array($route) ? $route : [$route];
         }
 
         if (isset($notifiable->email)) {

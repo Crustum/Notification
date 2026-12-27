@@ -289,6 +289,28 @@ class MailChannelTest extends TestCase
     }
 
     /**
+     * An empty routing result suppresses mail instead of falling back
+     * to the email property.
+     *
+     * @return void
+     */
+    public function testSendEmptyRoutingMethodSuppressesMail(): void
+    {
+        $notifiable = new class (['email' => 'fallback@example.com']) extends Entity
+        {
+            public function routeNotificationForMail(?Notification $notification = null): null
+            {
+                return null;
+            }
+        };
+        $notifiable->setSource('Users');
+
+        $result = $this->channel->send($notifiable, new TestMailNotification());
+
+        $this->assertNull($result);
+    }
+
+    /**
      * Test send returns null when no email
      *
      * @return void

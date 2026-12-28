@@ -30,7 +30,7 @@ final class NotifiableKey
     public static function resolve(object $notifiable, LocatorInterface $locator): string
     {
         if ($notifiable instanceof AnonymousNotifiable) {
-            return 'anonymous_' . spl_object_hash($notifiable);
+            return 'anonymous_' . spl_object_id($notifiable);
         }
 
         if ($notifiable instanceof EntityInterface) {
@@ -46,6 +46,6 @@ final class NotifiableKey
             }
         }
 
-        return spl_object_hash($notifiable);
+        return (string)spl_object_id($notifiable);
     }
 }

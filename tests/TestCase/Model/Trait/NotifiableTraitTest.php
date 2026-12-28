@@ -446,11 +446,13 @@ class NotifiableTraitTest extends TestCase
                 'model' => 'Users',
                 'foreign_key' => '1',
                 'data' => ['message' => 'Test'],
-                'created' => $created,
-                'modified' => $created,
             ]);
             $saved = $notificationsTable->save($notification);
             $this->assertNotFalse($saved, 'Notification should be saved');
+            $notificationsTable->updateAll(
+                ['created' => $created, 'modified' => $created],
+                ['id' => $saved->get('id')],
+            );
             $ids[] = $saved->get('id');
         }
 

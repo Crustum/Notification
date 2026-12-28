@@ -9,6 +9,7 @@ use Crustum\Notification\Channel\DatabaseChannel;
 use Crustum\Notification\Channel\MailChannel;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\NotificationSender;
+use Crustum\Notification\Test\TestCase\Extension\MockChannel;
 use Crustum\Notification\TestSuite\TestNotificationSender;
 
 /**
@@ -68,6 +69,25 @@ class NotificationManagerTest extends TestCase
         $channel = NotificationManager::channel('database');
 
         $this->assertInstanceOf(DatabaseChannel::class, $channel);
+    }
+
+    /**
+     * Test channel resolves from setConfig registration
+     *
+     * @return void
+     */
+    public function testChannelResolvesFromSetConfig(): void
+    {
+        NotificationManager::drop('voice');
+        NotificationManager::setConfig('voice', ['className' => MockChannel::class]);
+
+        try {
+            $channel = NotificationManager::channel('voice');
+
+            $this->assertInstanceOf(MockChannel::class, $channel);
+        } finally {
+            NotificationManager::drop('voice');
+        }
     }
 
     /**

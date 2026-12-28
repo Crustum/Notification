@@ -9,8 +9,9 @@ use Crustum\Notification\Registry\ChannelRegistry;
  * Channel Provider Interface
  *
  * Defines the contract for channel plugins to register themselves with the core
- * notification system. Channel providers enable a decentralized plugin ecosystem
- * where each notification channel can be developed, distributed, and maintained
+ * notification system through the `Notification.Registry.discover` event.
+ * Channel providers enable a decentralized plugin ecosystem where each
+ * notification channel can be developed, distributed, and maintained
  * independently.
  *
  * Example Usage:
@@ -24,9 +25,14 @@ use Crustum\Notification\Registry\ChannelRegistry;
  *
  *     public function register(ChannelRegistry $registry): void
  *     {
+ *         $config = array_merge(
+ *             $this->getDefaultConfig(),
+ *             (array)Configure::read('Notification.channels.telegram', []),
+ *         );
+ *
  *         $registry->load('telegram', [
  *             'className' => TelegramChannel::class,
- *         ]);
+ *         ] + $config);
  *     }
  *
  *     public function getDefaultConfig(): array
@@ -44,8 +50,9 @@ interface ChannelProviderInterface
     /**
      * Get channel names provided by this provider
      *
-     * Returns an array of channel names that this provider will register.
-     * This allows the core system to discover what channels are available.
+     * This is descriptive metadata about the channels the provider
+     * registers. Core discovery does not call it; providers may use it
+     * for their own tooling and diagnostics.
      *
      * @return array<string> List of channel names (e.g., ['telegram', 'slack'])
      */
@@ -54,9 +61,11 @@ interface ChannelProviderInterface
     /**
      * Register channels with the registry
      *
-     * Called during the channel discovery process to register the provider's
-     * channels with the core ChannelRegistry. The provider should load its
-     * channels using the registry's load() method.
+     * Called by the provider's discovery-event listener with the channel
+     * registry being built. Registration typically merges the provider's
+     * default configuration with application
+     * `Notification.channels.<name>` configuration and loads the channel
+     * through the registry.
      *
      * @param \Crustum\Notification\Registry\ChannelRegistry $registry The channel registry
      * @return void
@@ -66,9 +75,10 @@ interface ChannelProviderInterface
     /**
      * Get default configuration for the channel
      *
-     * Returns the default configuration array that will be merged with
-     * user-provided configuration. This typically includes API keys,
-     * timeouts, and other service-specific settings.
+     * Called by the provider's own `register()` implementation to merge
+     * service defaults (API keys, timeouts, and other service-specific
+     * settings) under application configuration. Core does not call it
+     * directly.
      *
      * @return array<string, mixed> Default configuration array
      */

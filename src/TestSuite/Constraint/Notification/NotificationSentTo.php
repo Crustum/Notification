@@ -29,6 +29,7 @@ class NotificationSentTo extends NotificationConstraintBase
         $notifiable = $other['notifiable'];
         $notificationClass = $other['class'];
         $expectedData = $other['data'] ?? null;
+        $truthTest = $other['truthTest'] ?? null;
 
         $notifiableClass = $notifiable::class;
         $notifiableId = $this->getNotifiableKey($notifiable);
@@ -42,7 +43,9 @@ class NotificationSentTo extends NotificationConstraintBase
                 $notification['notification_class'] === $notificationClass
             ) {
                 if ($expectedData === null || $this->notificationDataMatches($notification, $expectedData)) {
-                    return true;
+                    if ($truthTest === null || $truthTest($notification['notification'], $notifiable)) {
+                        return true;
+                    }
                 }
             }
         }
@@ -106,6 +109,9 @@ class NotificationSentTo extends NotificationConstraintBase
         );
         if (($other['data'] ?? null) !== null) {
             $description .= sprintf(' with data %s', $this->describeValue($other['data']));
+        }
+        if (($other['truthTest'] ?? null) !== null) {
+            $description .= ' passing the truth test';
         }
 
         return sprintf('%s (actual: %d captured for notifiable)', $description, $actual);

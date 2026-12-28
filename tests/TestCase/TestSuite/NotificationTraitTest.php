@@ -600,6 +600,89 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * A closure truth test receives the captured notification and the
+     * notifiable it was sent to.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithClosureTruthTest(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $this->assertNotificationSentTo(
+            $user,
+            PostPublished::class,
+            function (PostPublished $notification, $notifiable): bool {
+                return $notification->toArray($notifiable)['post_id'] === 7;
+            },
+        );
+        $this->assertNotificationSentToAt(
+            0,
+            $user,
+            PostPublished::class,
+            fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 7,
+        );
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentTo(
+                $user,
+                PostPublished::class,
+                fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 999,
+            );
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * The not-sent variant negates the closure truth test.
+     *
+     * @return void
+     */
+    public function testAssertNotificationNotSentToWithClosureTruthTest(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $this->assertNotificationNotSentTo(
+            $user,
+            PostPublished::class,
+            fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 999,
+        );
+
+        $thrown = null;
+        try {
+            $this->assertNotificationNotSentTo(
+                $user,
+                PostPublished::class,
+                fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 7,
+            );
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * On-demand assertions accept a closure truth test over anonymous captures.
+     *
+     * @return void
+     */
+    public function testAssertOnDemandNotificationSentWithClosureTruthTest(): void
+    {
+        $anonymous = NotificationManager::route('mail', 'admin@example.com');
+        $anonymous->notify(new AdminAlert('Server Alert', 'critical'));
+
+        $this->assertOnDemandNotificationSent(
+            AdminAlert::class,
+            fn(AdminAlert $notification): bool => $notification->toArray($anonymous)['message'] === 'Server Alert',
+        );
+    }
+
+    /**
      * Test getNotifications
      *
      * @return void

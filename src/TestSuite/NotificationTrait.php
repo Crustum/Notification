@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Crustum\Notification\TestSuite;
 
 use Cake\Datasource\EntityInterface;
+use Closure;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
@@ -143,20 +144,20 @@ trait NotificationTrait
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
      * @param string $notificationClass Notification class name
-     * @param array<string, mixed>|string $message Optional assertion message, or expected property => value map
+     * @param \Closure|array<string, mixed>|string $message Optional assertion message, expected data map, or truth-test closure receiving the captured notification and the notifiable
      * @param array<string, mixed>|null $expectedData Optional property => value map the notification must carry
      * @return void
      */
     public function assertNotificationSentTo(
         EntityInterface|AnonymousNotifiable|array $notifiable,
         string $notificationClass,
-        string|array $message = '',
+        string|array|Closure $message = '',
         ?array $expectedData = null,
     ): void {
-        [$message, $expectedData] = $this->normalizeMessageAndExpectedData($message, $expectedData);
+        [$message, $expectedData, $truthTest] = $this->normalizeMessageAndExpectedData($message, $expectedData);
         foreach ($this->normalizeNotifiablesForAssertion($notifiable) as $single) {
             $this->assertThat(
-                ['notifiable' => $single, 'class' => $notificationClass, 'data' => $expectedData],
+                ['notifiable' => $single, 'class' => $notificationClass, 'data' => $expectedData, 'truthTest' => $truthTest],
                 new NotificationSentTo(),
                 $message,
             );
@@ -169,7 +170,7 @@ trait NotificationTrait
      * @param int $at Notification index (0-based)
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The notifiable entity
      * @param string $notificationClass Notification class name
-     * @param array<string, mixed>|string $message Optional assertion message, or expected property => value map
+     * @param \Closure|array<string, mixed>|string $message Optional assertion message, expected data map, or truth-test closure receiving the captured notification and the notifiable
      * @param array<string, mixed>|null $expectedData Optional property => value map the notification must carry
      * @return void
      */
@@ -177,12 +178,12 @@ trait NotificationTrait
         int $at,
         EntityInterface|AnonymousNotifiable $notifiable,
         string $notificationClass,
-        string|array $message = '',
+        string|array|Closure $message = '',
         ?array $expectedData = null,
     ): void {
-        [$message, $expectedData] = $this->normalizeMessageAndExpectedData($message, $expectedData);
+        [$message, $expectedData, $truthTest] = $this->normalizeMessageAndExpectedData($message, $expectedData);
         $this->assertThat(
-            ['notifiable' => $notifiable, 'class' => $notificationClass, 'data' => $expectedData],
+            ['notifiable' => $notifiable, 'class' => $notificationClass, 'data' => $expectedData, 'truthTest' => $truthTest],
             new NotificationSentTo($at),
             $message,
         );
@@ -193,20 +194,20 @@ trait NotificationTrait
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable|array<\Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable> $notifiable The notifiable entity or entities
      * @param string $notificationClass Notification class name
-     * @param array<string, mixed>|string $message Optional assertion message, or expected property => value map
+     * @param \Closure|array<string, mixed>|string $message Optional assertion message, expected data map, or truth-test closure receiving the captured notification and the notifiable
      * @param array<string, mixed>|null $expectedData Optional property => value map; only matching sends count
      * @return void
      */
     public function assertNotificationNotSentTo(
         EntityInterface|AnonymousNotifiable|array $notifiable,
         string $notificationClass,
-        string|array $message = '',
+        string|array|Closure $message = '',
         ?array $expectedData = null,
     ): void {
-        [$message, $expectedData] = $this->normalizeMessageAndExpectedData($message, $expectedData);
+        [$message, $expectedData, $truthTest] = $this->normalizeMessageAndExpectedData($message, $expectedData);
         foreach ($this->normalizeNotifiablesForAssertion($notifiable) as $single) {
             $this->assertThat(
-                ['notifiable' => $single, 'class' => $notificationClass, 'data' => $expectedData],
+                ['notifiable' => $single, 'class' => $notificationClass, 'data' => $expectedData, 'truthTest' => $truthTest],
                 $this->logicalNot(new NotificationSentTo()),
                 $message ?: "Notification {$notificationClass} was sent to notifiable unexpectedly",
             );
@@ -257,18 +258,18 @@ trait NotificationTrait
      * Assert an on-demand notification was sent
      *
      * @param string $notificationClass Notification class name
-     * @param array<string, mixed>|string $message Optional assertion message, or expected property => value map
+     * @param \Closure|array<string, mixed>|string $message Optional assertion message, expected data map, or truth-test closure receiving the captured notification and the anonymous notifiable
      * @param array<string, mixed>|null $expectedData Optional property => value map the notification must carry
      * @return void
      */
     public function assertOnDemandNotificationSent(
         string $notificationClass,
-        string|array $message = '',
+        string|array|Closure $message = '',
         ?array $expectedData = null,
     ): void {
-        [$message, $expectedData] = $this->normalizeMessageAndExpectedData($message, $expectedData);
+        [$message, $expectedData, $truthTest] = $this->normalizeMessageAndExpectedData($message, $expectedData);
         $this->assertThat(
-            ['class' => $notificationClass, 'data' => $expectedData],
+            ['class' => $notificationClass, 'data' => $expectedData, 'truthTest' => $truthTest],
             new OnDemandNotificationSent(),
             $message,
         );
@@ -400,24 +401,28 @@ trait NotificationTrait
     }
 
     /**
-     * Normalize the message and expected-data arguments.
+     * Normalize the message, expected-data and truth-test arguments.
      *
-     * An array in the message position is treated as expected data, so
-     * the three-argument form works alongside the message form; an
-     * explicit expected-data argument takes precedence on conflicts.
+     * An array in the message position is treated as expected data, and
+     * a closure in the message position as a truth test receiving the
+     * captured notification and the notifiable; an explicit
+     * expected-data argument takes precedence on conflicts.
      *
-     * @param array<string, mixed>|string $message Assertion message or expected data map
+     * @param \Closure|array<string, mixed>|string $message Assertion message, expected data map or truth-test closure
      * @param array<string, mixed>|null $expectedData Expected data map
-     * @return array{string, array<string, mixed>|null}
+     * @return array{string, array<string, mixed>|null, \Closure|null}
      */
-    protected function normalizeMessageAndExpectedData(string|array $message, ?array $expectedData): array
+    protected function normalizeMessageAndExpectedData(string|array|Closure $message, ?array $expectedData): array
     {
+        if ($message instanceof Closure) {
+            return ['', $expectedData, $message];
+        }
         if (is_array($message)) {
             $expectedData = $expectedData === null ? $message : array_merge($message, $expectedData);
             $message = '';
         }
 
-        return [$message, $expectedData];
+        return [$message, $expectedData, null];
     }
 
     /**

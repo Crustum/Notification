@@ -24,6 +24,7 @@ class OnDemandNotificationSent extends NotificationConstraintBase
     {
         $notificationClass = is_array($other) ? $other['class'] : $other;
         $expectedData = is_array($other) ? ($other['data'] ?? null) : null;
+        $truthTest = is_array($other) ? ($other['truthTest'] ?? null) : null;
         $notifications = $this->getNotifications();
 
         foreach ($notifications as $notification) {
@@ -32,7 +33,9 @@ class OnDemandNotificationSent extends NotificationConstraintBase
                 $notification['notification_class'] === $notificationClass
             ) {
                 if ($expectedData === null || $this->notificationDataMatches($notification, $expectedData)) {
-                    return true;
+                    if ($truthTest === null || $truthTest($notification['notification'], $notification['notifiable'])) {
+                        return true;
+                    }
                 }
             }
         }
@@ -69,9 +72,14 @@ class OnDemandNotificationSent extends NotificationConstraintBase
             }
         }
 
+        $description = sprintf('on-demand notification %s was sent', $notificationClass);
+        if (is_array($other) && ($other['truthTest'] ?? null) !== null) {
+            $description .= ' passing the truth test';
+        }
+
         return sprintf(
-            'on-demand notification %s was sent (actual: %d on-demand captures)',
-            $notificationClass,
+            '%s (actual: %d on-demand captures)',
+            $description,
             $actual,
         );
     }

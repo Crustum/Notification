@@ -11,7 +11,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.2",
-        "cakephp/cakephp": "^5.4",
+        "cakephp/cakephp": "^5.4.1",
         "cakephp/authentication": "*",
         "cakephp/authorization": "*",
         "cakephp/queue": "3.x-dev"
@@ -19,9 +19,9 @@
     "require-dev": {
         "boundwize/structarmed": "~0.20",
         "cakedc/cakephp-phpstan": "^4.3",
-        "cakephp/bake": "^3.0",
+        "cakephp/bake": "^3.6.0",
         "cakephp/cakephp-codesniffer": "^5.3",
-        "jasonmccreary/double": "^1.1",
+        "jasonmccreary/double": "^1.1.1",
         "crustum/debug-bar": "^1.0",
         "crustum/plugin-manifest": "^1.2",
         "phpstan/phpstan": "^2.3",

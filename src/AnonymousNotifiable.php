@@ -50,6 +50,16 @@ class AnonymousNotifiable
     }
 
     /**
+     * Get all routes set on this notifiable
+     *
+     * @return array<string, mixed>
+     */
+    public function routes(): array
+    {
+        return $this->routes;
+    }
+
+    /**
      * Send a notification
      *
      * @param \Crustum\Notification\Notification $notification The notification to send

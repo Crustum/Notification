@@ -116,6 +116,24 @@ class NotificationsHelperTest extends TestCase
     }
 
     /**
+     * Classes requiring constructor arguments fall back to the derived
+     * class-name title instead of failing.
+     *
+     * @return void
+     */
+    public function testGetNotificationTitleWithArgumentRequiringClassFallsBack(): void
+    {
+        $notification = new Notification([
+            'type' => TestArgumentNotification::class,
+            'data' => [],
+        ]);
+
+        $result = $this->Helper->getNotificationTitle($notification);
+
+        $this->assertEquals('Test Argument Notification', $result);
+    }
+
+    /**
      * Test getNotificationTitle handles non-existent class gracefully
      *
      * @return void
@@ -265,6 +283,24 @@ class NotificationsHelperTest extends TestCase
     }
 
     /**
+     * Classes requiring constructor arguments fall back to the default
+     * icon instead of failing.
+     *
+     * @return void
+     */
+    public function testGetNotificationIconWithArgumentRequiringClassFallsBack(): void
+    {
+        $notification = new Notification([
+            'type' => TestArgumentNotification::class,
+            'data' => [],
+        ]);
+
+        $result = $this->Helper->getNotificationIcon($notification);
+
+        $this->assertEquals('bell', $result);
+    }
+
+    /**
      * Test getNotificationIcon handles non-existent class gracefully
      *
      * @return void
@@ -341,5 +377,27 @@ class NotificationsHelperTest extends TestCase
 
         $this->assertStringContainsString('&lt;script&gt;', $result);
         $this->assertStringNotContainsString('<script>', $result);
+    }
+
+    /**
+     * Nested array values render as JSON instead of degrading to the
+     * literal text "Array" with a conversion warning.
+     *
+     * @return void
+     */
+    public function testFormatNotificationDataWithNestedArrayValue(): void
+    {
+        $notification = new Notification([
+            'type' => TestNotification::class,
+            'data' => [
+                'meta' => ['post_id' => 7, 'tags' => ['news', 'tech']],
+            ],
+        ]);
+
+        $result = $this->Helper->formatNotificationData($notification);
+
+        $this->assertStringContainsString('&quot;post_id&quot;:7', $result);
+        $this->assertStringContainsString('&quot;news&quot;', $result);
+        $this->assertStringNotContainsString('<dd>Array</dd>', $result);
     }
 }

@@ -5,26 +5,22 @@ namespace Crustum\Notification\Test\TestCase\Job;
 
 use Cake\Datasource\EntityInterface;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\DtoNotificationInterface;
 use Crustum\Notification\Notification;
 
 /**
  * Test notification for job testing
  */
-class TestJobNotification extends Notification
+class TestJobNotification extends Notification implements DtoNotificationInterface
 {
-    /**
-     * @var string
-     */
-    protected string $title;
-
     /**
      * Constructor
      *
      * @param string $title Notification title
      */
-    public function __construct(string $title)
-    {
-        $this->title = $title;
+    public function __construct(
+        public string $title,
+    ) {
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Crustum\Notification\Test\TestCase;
 
 use Cake\Datasource\EntityInterface;
 use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\DtoNotificationInterface;
 use Crustum\Notification\ShouldQueueInterface;
 
 /**
@@ -12,7 +13,7 @@ use Crustum\Notification\ShouldQueueInterface;
  *
  * Queued notification that should fail on timeout
  */
-class TestFailOnTimeoutNotification extends TestDatabaseNotification implements ShouldQueueInterface
+class TestFailOnTimeoutNotification extends TestDatabaseNotification implements ShouldQueueInterface, DtoNotificationInterface
 {
     /**
      * Constructor

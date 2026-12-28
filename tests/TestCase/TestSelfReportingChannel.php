@@ -10,11 +10,10 @@ use Crustum\Notification\NotificationSender;
 use RuntimeException;
 
 /**
- * Channel that dispatches the failed event itself and then throws
+ * Channel that dispatches the failed event itself and then throws.
  *
- * Mirrors the upstream push-channel fixture: reports failure through the
- * event system and marks the sender flag so the sender does not dispatch
- * the failed event a second time.
+ * Reports failure through the event system only; the sender must not
+ * dispatch the failed event a second time.
  */
 class TestSelfReportingChannel implements ChannelInterface
 {
@@ -49,7 +48,6 @@ class TestSelfReportingChannel implements ChannelInterface
                 'channel' => $channel,
                 'exception' => new RuntimeException('Push delivery failed'),
             ]));
-            $sender->markFailedEventDispatched();
         }
 
         throw new RuntimeException('Push delivery failed');

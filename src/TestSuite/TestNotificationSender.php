@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Crustum\Notification\TestSuite;
 
 use Cake\Datasource\EntityInterface;
+use Cake\Queue\Dto\DtoManager;
+use Cake\Utility\Text;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
@@ -40,6 +42,13 @@ final class TestNotificationSender extends NotificationSender
     protected static array $notifications = [];
 
     /**
+     * Whether queued notifications are captured after a serialize/restore round-trip
+     *
+     * @var bool
+     */
+    protected static bool $serializeAndRestore = false;
+
+    /**
      * Send notification by capturing it instead of actually sending
      *
      * Overrides parent to store notification data instead of sending.
@@ -53,7 +62,7 @@ final class TestNotificationSender extends NotificationSender
         $notifiables = $this->formatNotifiables($notifiables);
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $notification->via($notifiable);
+            $viaChannels = $this->filterChannels($notification, $notifiable, $this->normalizeChannels($notification->via($notifiable)));
 
             if ($viaChannels === []) {
                 continue;
@@ -63,10 +72,10 @@ final class TestNotificationSender extends NotificationSender
                 'notifiable' => $notifiable,
                 'notifiable_class' => $notifiable::class,
                 'notifiable_id' => $this->getNotifiableKey($notifiable),
-                'notification' => clone $notification,
+                'notification' => $this->captureNotification($notification),
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
-                'locale' => $this->locale,
+                'locale' => $this->preferredLocale($notifiable, $notification),
                 'timestamp' => time(),
                 'queued' => $notification instanceof ShouldQueueInterface,
             ];
@@ -88,7 +97,7 @@ final class TestNotificationSender extends NotificationSender
         $notifiables = $this->formatNotifiables($notifiables);
 
         foreach ($notifiables as $notifiable) {
-            $viaChannels = $channels ?: $notification->via($notifiable);
+            $viaChannels = $this->filterChannels($notification, $notifiable, $this->normalizeChannels($channels ?: $notification->via($notifiable)));
 
             if ($viaChannels === []) {
                 continue;
@@ -98,14 +107,30 @@ final class TestNotificationSender extends NotificationSender
                 'notifiable' => $notifiable,
                 'notifiable_class' => $notifiable::class,
                 'notifiable_id' => $this->getNotifiableKey($notifiable),
-                'notification' => clone $notification,
+                'notification' => $this->captureNotification($notification),
                 'notification_class' => $notification::class,
                 'channels' => $viaChannels,
-                'locale' => $this->locale,
+                'locale' => $this->preferredLocale($notifiable, $notification),
                 'timestamp' => time(),
                 'queued' => false,
             ];
         }
+    }
+
+    /**
+     * Drop channels vetoed by the notification's shouldSend() check.
+     *
+     * @param \Crustum\Notification\Notification $notification The notification instance
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
+     * @param array<string> $channels Candidate channels
+     * @return array<string>
+     */
+    protected function filterChannels(Notification $notification, EntityInterface|AnonymousNotifiable $notifiable, array $channels): array
+    {
+        return array_values(array_filter(
+            $channels,
+            fn(string $channel): bool => $notification->shouldSend($notifiable, $channel),
+        ));
     }
 
     /**
@@ -133,11 +158,53 @@ final class TestNotificationSender extends NotificationSender
     /**
      * Clear all captured notifications
      *
+     * Also resets the serialize/restore simulation to off.
+     *
      * @return void
      */
     public static function clearNotifications(): void
     {
         self::$notifications = [];
+        self::$serializeAndRestore = false;
+    }
+
+    /**
+     * Specify if queued notifications should be serialized and restored
+     * when captured, simulating the queue round-trip.
+     *
+     * @param bool $serializeAndRestore Whether to simulate the round-trip
+     * @return void
+     */
+    public static function serializeAndRestore(bool $serializeAndRestore = true): void
+    {
+        self::$serializeAndRestore = $serializeAndRestore;
+    }
+
+    /**
+     * Prepare the clone stored for a captured notification.
+     *
+     * Queued notifications optionally round-trip through serialization
+     * first, so assertions see the restored form the worker would get.
+     *
+     * @param \Crustum\Notification\Notification $notification Notification to capture
+     * @return \Crustum\Notification\Notification
+     */
+    protected function captureNotification(Notification $notification): Notification
+    {
+        $captured = clone $notification;
+
+        if (self::$serializeAndRestore && $captured instanceof ShouldQueueInterface) {
+            $captured = DtoManager::deserialize(
+                $this->extractNotificationData($captured),
+                $captured::class,
+            );
+        }
+
+        if (!$captured->getId()) {
+            $captured->setId(Text::uuid());
+        }
+
+        return $captured;
     }
 
     /**
@@ -152,25 +219,7 @@ final class TestNotificationSender extends NotificationSender
      */
     protected function getNotifiableKey(object $notifiable): string
     {
-        if ($notifiable instanceof AnonymousNotifiable) {
-            return 'anonymous_' . spl_object_hash($notifiable);
-        }
-
-        if ($notifiable instanceof EntityInterface) {
-            $source = $notifiable->getSource();
-            if ($source !== '' && $source !== '0') {
-                $table = $this->getTableLocator()->get($source);
-                $primaryKey = $table->getPrimaryKey();
-
-                if (is_array($primaryKey)) {
-                    $primaryKey = $primaryKey[0];
-                }
-
-                return (string)$notifiable->get($primaryKey);
-            }
-        }
-
-        return spl_object_hash($notifiable);
+        return NotifiableKey::resolve($notifiable, $this->getTableLocator());
     }
 
     /**
@@ -182,14 +231,27 @@ final class TestNotificationSender extends NotificationSender
      */
     public static function getNotificationsFor(object $notifiable, string $notificationClass): array
     {
+        return array_filter(
+            self::getNotificationsForNotifiable($notifiable),
+            fn(array $n): bool => $n['notification_class'] === $notificationClass,
+        );
+    }
+
+    /**
+     * Get notifications captured for a specific notifiable, any class
+     *
+     * @param object $notifiable The notifiable entity
+     * @return array<array<string, mixed>>
+     */
+    public static function getNotificationsForNotifiable(object $notifiable): array
+    {
         $notifiableClass = $notifiable::class;
         $notifiableId = (new self())->getNotifiableKey($notifiable);
 
         return array_filter(
             self::$notifications,
             fn(array $n): bool => $n['notifiable_class'] === $notifiableClass &&
-                $n['notifiable_id'] === $notifiableId &&
-                $n['notification_class'] === $notificationClass,
+                $n['notifiable_id'] === $notifiableId,
         );
     }
 

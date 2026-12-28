@@ -5,8 +5,10 @@ namespace Crustum\Notification\TestSuite\Constraint\Notification;
 
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\Locator\LocatorAwareTrait;
+use Crustum\Notification\TestSuite\NotifiableKey;
 use Crustum\Notification\TestSuite\TestNotificationSender;
 use PHPUnit\Framework\Constraint\Constraint;
+use Throwable;
 
 /**
  * Base class for all notification assertion constraints
@@ -75,17 +77,24 @@ abstract class NotificationConstraintBase extends Constraint
             $found = false;
             $actual = null;
 
-            if (is_object($notification) && method_exists($notification, 'toArray') && $notifiable !== null) {
-                $data = $notification->toArray($notifiable);
+            if (is_object($notification) && is_callable([$notification, 'toArray']) && $notifiable !== null) {
+                try {
+                    $data = $notification->toArray($notifiable);
+                } catch (Throwable) {
+                    $data = null;
+                }
                 if (is_array($data) && array_key_exists($key, $data)) {
                     $found = true;
                     $actual = $data[$key];
                 }
             }
 
-            if (!$found && is_object($notification) && property_exists($notification, $key)) {
-                $found = true;
-                $actual = $notification->{$key};
+            if (!$found && is_object($notification)) {
+                $publicProperties = get_object_vars($notification);
+                if (array_key_exists($key, $publicProperties)) {
+                    $found = true;
+                    $actual = $publicProperties[$key];
+                }
             }
 
             if (!$found || !$this->valuesMatch($expected, $actual)) {
@@ -121,18 +130,65 @@ abstract class NotificationConstraintBase extends Constraint
      */
     protected function getEntityKey(EntityInterface $entity): string
     {
-        $source = $entity->getSource();
-        if ($source !== '' && $source !== '0') {
-            $table = $this->getTableLocator()->get($source);
-            $primaryKey = $table->getPrimaryKey();
+        return NotifiableKey::resolve($entity, $this->getTableLocator());
+    }
 
-            if (is_array($primaryKey)) {
-                $primaryKey = $primaryKey[0];
+    /**
+     * Count captured notifications of a class.
+     *
+     * @param string $notificationClass Notification class name
+     * @return int
+     */
+    protected function actualClassCount(string $notificationClass): int
+    {
+        $count = 0;
+        foreach ($this->getNotifications() as $notification) {
+            if ($notification['notification_class'] === $notificationClass) {
+                $count++;
             }
-
-            return (string)$entity->get($primaryKey);
         }
 
-        return spl_object_hash($entity);
+        return $count;
+    }
+
+    /**
+     * List captured notification classes for failure messages.
+     *
+     * @return string
+     */
+    protected function capturedClassList(): string
+    {
+        $classes = array_unique(array_column($this->getNotifications(), 'notification_class'));
+
+        return $classes === [] ? 'none' : mb_strcut(implode(', ', $classes), 0, 200);
+    }
+
+    /**
+     * Short printable description of an expected value.
+     *
+     * @param mixed $value Expected value
+     * @return string
+     */
+    protected function describeValue(mixed $value): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+        if (is_scalar($value)) {
+            return (string)$value;
+        }
+        if (is_array($value)) {
+            $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+            return $encoded === false ? 'array' : mb_strcut($encoded, 0, 120);
+        }
+        if ($value instanceof EntityInterface) {
+            return $value::class . '#' . $this->getEntityKey($value);
+        }
+
+        return $value::class;
     }
 }

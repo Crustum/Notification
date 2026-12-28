@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace Crustum\Notification\Test\TestCase\Model\Trait;
 
 use Cake\I18n\DateTime;
+use Cake\ORM\Association\HasMany;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
+use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Test\TestCase\TestDatabaseNotification;
 use TestApp\Model\Table\UsersTable;
@@ -25,6 +27,7 @@ class NotifiableTraitTest extends TestCase
      */
     protected array $fixtures = [
         'plugin.Crustum/Notification.Notifications',
+        'plugin.Crustum/Notification.Users',
     ];
 
     /**
@@ -186,6 +189,85 @@ class NotifiableTraitTest extends TestCase
     }
 
     /**
+     * Multi-word channel names derive camelized routing method names.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForMultiWordChannel(): void
+    {
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            public function routeNotificationForTestChannel(?Notification $notification = null): string
+            {
+                return 'routed-target';
+            }
+        };
+        $entity->setSource('Users');
+
+        $this->assertEquals('routed-target', $this->Users->routeNotificationFor($entity, 'test_channel'));
+        $this->assertEquals('routed-target', $this->Users->routeNotificationFor($entity, 'test-channel'));
+    }
+
+    /**
+     * Without a routing method, the mail route falls back to the
+     * entity email value.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForMailFallsBackToEmailProperty(): void
+    {
+        $entity = new Entity(['id' => 1, 'email' => 'trait@example.com']);
+        $entity->setSource('Users');
+
+        $route = $this->Users->routeNotificationFor($entity, 'mail');
+
+        $this->assertEquals('trait@example.com', $route);
+    }
+
+    /**
+     * An existing routing method stays authoritative for mail, even
+     * when it returns null.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForMailMethodResultIsAuthoritative(): void
+    {
+        $entity = new class (['id' => 1, 'email' => 'trait@example.com']) extends Entity
+        {
+            public function routeNotificationForMail(?Notification $notification = null): null
+            {
+                return null;
+            }
+        };
+        $entity->setSource('Users');
+
+        $route = $this->Users->routeNotificationFor($entity, 'mail');
+
+        $this->assertNull($route);
+    }
+
+    /**
+     * Protected routing methods are not invoked from the trait scope.
+     *
+     * @return void
+     */
+    public function testRouteNotificationForSkipsProtectedMethod(): void
+    {
+        $entity = new class (['id' => 1]) extends Entity
+        {
+            protected function routeNotificationForMail(?Notification $notification = null): string
+            {
+                return 'protected@example.com';
+            }
+        };
+        $entity->setSource('Users');
+
+        $route = $this->Users->routeNotificationFor($entity, 'mail', new TestDatabaseNotification());
+
+        $this->assertNull($route);
+    }
+
+    /**
      * Test markNotificationAsRead marks notification as read
      *
      * @return void
@@ -210,6 +292,72 @@ class NotifiableTraitTest extends TestCase
 
         $saved = $notificationsTable->get($notificationId);
         $this->assertNotNull($saved->get('read_at'));
+    }
+
+    /**
+     * Another entity cannot mark someone else's notification as read.
+     *
+     * @return void
+     */
+    public function testMarkNotificationAsReadRejectsWrongOwner(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $notification = $notificationsTable->newEntity([
+            'type' => TestDatabaseNotification::class,
+            'model' => 'Users',
+            'foreign_key' => '1',
+            'data' => ['message' => 'Test'],
+        ]);
+        $savedNotification = $notificationsTable->save($notification);
+        $this->assertNotFalse($savedNotification, 'Notification should be saved');
+        $notificationId = $savedNotification->get('id');
+
+        $otherUser = new Entity(['id' => 2]);
+        $result = $this->Users->markNotificationAsRead($otherUser, $notificationId);
+
+        $this->assertFalse($result);
+        $saved = $notificationsTable->get($notificationId);
+        $this->assertNull($saved->get('read_at'));
+    }
+
+    /**
+     * Notifications are ordered latest first.
+     *
+     * @return void
+     */
+    public function testNotificationsOrderedLatestFirst(): void
+    {
+        $table = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+        $connection = $table->getConnection();
+        foreach (
+            [
+            ['id' => 'aaaaaaaa-0000-4000-8000-000000000001', 'created' => '2024-01-01 10:00:00'],
+            ['id' => 'ffffffff-0000-4000-8000-000000000002', 'created' => '2024-06-01 10:00:00'],
+            ] as $row
+        ) {
+            $connection->insert('notifications', [
+                'id' => $row['id'],
+                'model' => 'Users',
+                'foreign_key' => '1',
+                'type' => TestDatabaseNotification::class,
+                'data' => '{"message":"Ordered"}',
+                'read_at' => null,
+                'created' => $row['created'],
+                'modified' => $row['created'],
+            ]);
+        }
+
+        $user = $this->Users->get(1);
+
+        $unread = $this->Users->unreadNotifications($user)->all()->toList();
+        $this->assertSame('ffffffff-0000-4000-8000-000000000002', $unread[0]->id);
+
+        $association = $this->Users->getAssociation('Notifications');
+        $this->assertInstanceOf(HasMany::class, $association);
+        $this->assertSame(
+            ['Notifications.created' => 'DESC'],
+            $association->getSort(),
+        );
     }
 
     /**
@@ -249,6 +397,77 @@ class NotifiableTraitTest extends TestCase
             ->toArray();
 
         $this->assertGreaterThanOrEqual(2, count($saved));
+    }
+
+    /**
+     * Test markAllNotificationsAsUnread marks all notifications as unread
+     *
+     * @return void
+     */
+    public function testMarkAllNotificationsAsUnread(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+
+        foreach (['Test 1', 'Test 2'] as $message) {
+            $notification = $notificationsTable->newEntity([
+                'type' => TestDatabaseNotification::class,
+                'model' => 'Users',
+                'foreign_key' => '1',
+                'data' => ['message' => $message],
+                'read_at' => '2026-01-01 10:00:00',
+            ]);
+            $saved = $notificationsTable->save($notification);
+            $this->assertNotFalse($saved, 'Notification should be saved');
+        }
+
+        $user = new Entity(['id' => 1]);
+        $count = $this->Users->markAllNotificationsAsUnread($user);
+
+        $this->assertGreaterThanOrEqual(2, $count);
+        $readCount = $notificationsTable->find()
+            ->where(['model' => 'Users', 'foreign_key' => '1', 'read_at IS NOT' => null])
+            ->count();
+        $this->assertEquals(0, $readCount);
+    }
+
+    /**
+     * Test notifications returns all notifications for the entity, latest first
+     *
+     * @return void
+     */
+    public function testNotificationsReturnsAllForEntityLatestFirst(): void
+    {
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
+
+        $ids = [];
+        foreach (['2026-01-01 10:00:00', '2026-01-02 10:00:00'] as $created) {
+            $notification = $notificationsTable->newEntity([
+                'type' => TestDatabaseNotification::class,
+                'model' => 'Users',
+                'foreign_key' => '1',
+                'data' => ['message' => 'Test'],
+            ]);
+            $saved = $notificationsTable->save($notification);
+            $this->assertNotFalse($saved, 'Notification should be saved');
+            $notificationsTable->updateAll(
+                ['created' => $created, 'modified' => $created],
+                ['id' => $saved->get('id')],
+            );
+            $ids[] = $saved->get('id');
+        }
+
+        $other = $notificationsTable->newEntity([
+            'type' => TestDatabaseNotification::class,
+            'model' => 'Users',
+            'foreign_key' => '2',
+            'data' => ['message' => 'Other owner'],
+        ]);
+        $this->assertNotFalse($notificationsTable->save($other));
+
+        $user = new Entity(['id' => 1]);
+        $foundIds = $this->Users->notifications($user)->all()->extract('id')->toArray();
+
+        $this->assertEquals([$ids[1], $ids[0]], $foundIds);
     }
 
     /**

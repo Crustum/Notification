@@ -5,6 +5,7 @@ namespace Crustum\Notification\Event;
 
 use Cake\Datasource\EntityInterface;
 use Cake\Event\Event;
+use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Notification;
 
 /**
@@ -25,16 +26,18 @@ class NotificationSkippedEvent extends Event
     /**
      * Constructor
      *
-     * @param \Cake\Datasource\EntityInterface $notifiable The entity that would have received the notification
+     * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity that would have received the notification
      * @param \Crustum\Notification\Notification $notification The notification instance
      * @param string $channel The channel name that was skipped
+     * @param object|null $subject Event subject
      */
     public function __construct(
-        EntityInterface $notifiable,
+        EntityInterface|AnonymousNotifiable $notifiable,
         Notification $notification,
         string $channel,
+        ?object $subject = null,
     ) {
-        parent::__construct(self::NAME, null, [
+        parent::__construct(self::NAME, $subject, [
             'notifiable' => $notifiable,
             'notification' => $notification,
             'channel' => $channel,
@@ -44,9 +47,9 @@ class NotificationSkippedEvent extends Event
     /**
      * Get the notifiable entity
      *
-     * @return \Cake\Datasource\EntityInterface
+     * @return \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable
      */
-    public function getNotifiable(): EntityInterface
+    public function getNotifiable(): EntityInterface|AnonymousNotifiable
     {
         return $this->getData('notifiable');
     }

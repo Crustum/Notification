@@ -342,6 +342,59 @@ class NotificationsPanelTest extends TestCase
     }
 
     /**
+     * A repeated delivery records a separate attempt instead of
+     * overwriting the previous one under the same correlation key.
+     *
+     * @return void
+     */
+    public function testRepeatedDeliveryRecordsSeparateAttempts(): void
+    {
+        $notifiable = new Entity(['id' => 7, 'name' => 'Ann'], ['markNew' => false]);
+        $notification = new SimpleNotification();
+
+        $this->dispatch('Model.Notification.sending', $notifiable, $notification, 'mail');
+        $this->dispatch('Model.Notification.sent', $notifiable, $notification, 'mail', ['id' => 'm-1']);
+        $this->dispatch('Model.Notification.sending', $notifiable, $notification, 'mail');
+        $this->dispatch('Model.Notification.sent', $notifiable, $notification, 'mail', ['id' => 'm-2']);
+
+        $data = $this->panel->data();
+
+        $this->assertCount(1, $data['groups']);
+        $group = $data['groups'][0];
+        $this->assertSame(2, $group['delivery_count']);
+        $this->assertCount(2, $group['deliveries']);
+        $this->assertSame(['id' => 'm-1'], $group['deliveries'][0]['response']);
+        $this->assertSame(['id' => 'm-2'], $group['deliveries'][1]['response']);
+    }
+
+    /**
+     * Sequential deliveries where the first notification instance is
+     * freed before the second is created also stay separate attempts.
+     *
+     * @return void
+     */
+    public function testSequentialDeliveriesAfterInstanceFreedStaySeparate(): void
+    {
+        $notifiable = new Entity(['id' => 7, 'name' => 'Ann'], ['markNew' => false]);
+
+        $first = new SimpleNotification();
+        $this->dispatch('Model.Notification.sending', $notifiable, $first, 'mail');
+        $this->dispatch('Model.Notification.sent', $notifiable, $first, 'mail', ['id' => 'm-1']);
+        unset($first);
+
+        $second = new SimpleNotification();
+        $this->dispatch('Model.Notification.sending', $notifiable, $second, 'mail');
+        $this->dispatch('Model.Notification.sent', $notifiable, $second, 'mail', ['id' => 'm-2']);
+
+        $data = $this->panel->data();
+
+        $this->assertCount(1, $data['groups']);
+        $group = $data['groups'][0];
+        $this->assertSame(2, $group['delivery_count']);
+        $this->assertCount(2, $group['deliveries']);
+    }
+
+    /**
      * Dispatches a notification lifecycle event on the global manager.
      *
      * @param string $name Event name.

@@ -40,6 +40,34 @@ class MailMessage
     public array $viewData = [];
 
     /**
+     * Layout name overriding the mail view layout
+     *
+     * @var string|null
+     */
+    public ?string $layout = null;
+
+    /**
+     * Theme name for view rendering
+     *
+     * @var string|null
+     */
+    public ?string $theme = null;
+
+    /**
+     * Plugin name for view rendering
+     *
+     * @var string|null
+     */
+    public ?string $plugin = null;
+
+    /**
+     * View helpers to register for rendering
+     *
+     * @var array<string>
+     */
+    public array $helpers = [];
+
+    /**
      * Message level (info, success, error, warning)
      *
      * @var string
@@ -153,6 +181,57 @@ class MailMessage
     {
         $this->view = $view;
         $this->viewData = $data;
+
+        return $this;
+    }
+
+    /**
+     * Set the layout used to render the mail view
+     *
+     * Applies to both the default notification template and custom
+     * views; unset keeps the channel defaults.
+     *
+     * @param string|null $layout Layout name, or null to clear
+     */
+    public function layout(?string $layout): static
+    {
+        $this->layout = $layout;
+
+        return $this;
+    }
+
+    /**
+     * Set the theme used to render the mail view
+     *
+     * @param string|null $theme Theme name, or null to clear
+     */
+    public function theme(?string $theme): static
+    {
+        $this->theme = $theme;
+
+        return $this;
+    }
+
+    /**
+     * Set the plugin context used to render the mail view
+     *
+     * @param string|null $plugin Plugin name, or null to clear
+     */
+    public function plugin(?string $plugin): static
+    {
+        $this->plugin = $plugin;
+
+        return $this;
+    }
+
+    /**
+     * Add view helpers available while rendering the mail view
+     *
+     * @param array<string> $helpers Helper names or instances
+     */
+    public function helpers(array $helpers): static
+    {
+        $this->helpers = $helpers;
 
         return $this;
     }

@@ -237,10 +237,12 @@ class NotificationCommand extends BakeCommand
 
         if ($channelsOption !== '' && $channelsOption !== '0') {
             if ($channelsOption === 'all') {
-                return array_keys($this->getAvailableChannels());
+                $selected = array_keys($this->getAvailableChannels());
+            } else {
+                $selected = array_map(trim(...), explode(',', $channelsOption));
             }
 
-            return array_map(trim(...), explode(',', $channelsOption));
+            return $this->filterBakeableChannels($selected, $io);
         }
 
         $available = $this->getAvailableChannels();
@@ -250,10 +252,37 @@ class NotificationCommand extends BakeCommand
         $selection = $io->ask('Select channels (comma-separated or "all")', 'database');
 
         if ($selection === 'all') {
-            return $channelNames;
+            $selected = $channelNames;
+        } else {
+            $selected = array_map(trim(...), explode(',', $selection));
         }
 
-        return array_map(trim(...), explode(',', $selection));
+        return $this->filterBakeableChannels($selected, $io);
+    }
+
+    /**
+     * Drop unknown or template-less channels with a warning.
+     *
+     * @param array<string> $selected Selected channel names
+     * @param \Cake\Console\ConsoleIo $io Console IO
+     * @return array<string>
+     */
+    protected function filterBakeableChannels(array $selected, ConsoleIo $io): array
+    {
+        $selected = array_values(array_filter($selected, static fn(string $channel): bool => $channel !== ''));
+        $bakeable = [];
+        foreach (array_keys($this->getAvailableChannels()) as $channel) {
+            if (in_array($channel, ['database', 'mail'], true) || $this->findChannelTemplate($channel) !== null) {
+                $bakeable[] = $channel;
+            }
+        }
+
+        $unknown = array_values(array_diff($selected, $bakeable));
+        if ($unknown !== []) {
+            $io->err('<warning>Unknown channels will be skipped: ' . implode(', ', $unknown) . '</warning>');
+        }
+
+        return array_values(array_intersect($selected, $bakeable));
     }
 
     /**

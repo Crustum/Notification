@@ -15,13 +15,26 @@ permissions:
 
 jobs:
   tests:
-    uses: Crustum/.github/.github/workflows/testsuite-without-db.yml@v1
+    uses: Crustum/.github/.github/workflows/testsuite-with-db.yml@v1
     with:
       php-versions: '["8.3", "8.4", "8.5", "8.6"]'
-      os: '["ubuntu-24.04", "windows-latest"]'
-      extensions: 'mbstring, intl, pdo_sqlite'
-      test-cmd: 'vendor/bin/phpunit --configuration=phpunit.xml --display-deprecations --display-incomplete --display-skipped'
-      coverage-php: '8.2'
+      db-types: '["mysql", "pgsql"]'
+      db-name: 'notification_test'
+      test-cmd: 'vendor/bin/phpunit --configuration=phpunit.xml.dist --display-deprecations --display-incomplete --display-skipped'
+      coverage-php: '8.3'
+      coverage-db: 'mysql'
+    secrets: inherit
+
+  tests-windows:
+    uses: Crustum/.github/.github/workflows/testsuite-with-db.yml@v1
+    with:
+      php-versions: '["8.3", "8.4", "8.5", "8.6"]'
+      db-types: '["mysql"]'
+      with-windows: true
+      with-lowest: false
+      db-user: 'notification'
+      db-name: 'notification_test'
+      test-cmd: 'vendor/bin/phpunit --configuration=phpunit.xml.dist --display-deprecations --display-incomplete --display-skipped'
     secrets: inherit
 
   cs:

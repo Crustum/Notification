@@ -200,6 +200,17 @@ $usersTable->notify($user, new InvoicePaid($invoice));
 
 When queueing notifications, a queued job will be created for each recipient and channel combination. For example, six jobs will be dispatched to the queue if your notification has three recipients and two channels.
 
+Queued jobs are dispatched after the current database transaction commits by default, so workers never receive jobs for uncommitted or rolled-back work; outside a transaction they dispatch immediately. Call `afterCommit(false)` on the notification to restore immediate dispatch inside a transaction.
+
+Queued jobs are attempted at most three times; after the last failed attempt the job is rejected terminally instead of being requeued forever. To persist exhausted jobs for inspection, enable `storeFailedJobs` in your queue connection configuration (see the Cake Queue documentation).
+
+Queued notifications travel as DTO data — no PHP serialization is involved. Implement `Crustum\Notification\DtoNotificationInterface` on queued notifications, in one of two shapes:
+
+- DTO-shaped: public constructor-promoted properties holding JSON-safe scalars and arrays. The queue payload is built from those properties and the notification is reconstructed through its constructor.
+- Custom mapping: implement `JsonSerializable` for extraction and a static `createFromArray(array $data, bool $nested)` factory for reconstruction (the Cake DTO convention). Represent entities by their ids in the data and refetch them in `createFromArray()`; a missing entity surfaces through the notification's `deleteWhenMissingModels()` setting.
+
+Queueing a notification that does not implement the interface is rejected loudly. Anonymous (on-demand) queued notifications carry their channel routes in the queue envelope and are delivered per channel like entity recipients. When upgrading, drain the queue before deploying: jobs queued in the previous format are rejected rather than executed.
+
 #### Delaying Notifications
 
 If you would like to delay the delivery of the notification, you may use the `delay()` method on your notification instantiation:
@@ -443,9 +454,21 @@ Instead of defining the "lines" of text in the notification class, you may use t
 public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
 {
     return MailMessage::create()
-        ->view('email/invoice_paid', ['invoice' => $this->invoice]);
+        ->view('invoice_paid', ['invoice' => $this->invoice]);
 }
 ```
+
+Place the template at `templates/email/html/invoice_paid.php` (with a text counterpart at
+`templates/email/text/invoice_paid.php` when that format is sent). The template name is given
+without the `email/` prefix: the mail renderer already resolves templates below the
+`email/html` and `email/text` directories.
+
+Custom views also receive the standard message fields (level, greeting, lines, action,
+salutation) merged under your view data, plus `notificationId`, `notificationClass`
+and `notification` variables. Like the generic Cake mailer, rendering can be configured
+with the `layout()`, `theme()`, `plugin()` and `helpers()` setters; `layout()` also
+applies when the default notification template is rendered, so an application layout
+can wrap the default template without replacing it.
 
 <a name="customizing-the-sender"></a>
 ### Customizing the Sender
@@ -563,7 +586,7 @@ If needed, you may specify a custom view template for your notification email:
 public function toMail(EntityInterface|AnonymousNotifiable $notifiable): MailMessage
 {
     return MailMessage::create()
-        ->view('email/custom_notification', [
+        ->view('custom_notification', [
             'invoice' => $this->invoice,
             'user' => $notifiable,
         ]);
@@ -902,16 +925,19 @@ class ExampleTest extends TestCase
 }
 ```
 
-You may pass a closure as the second argument to the `assertNotificationSentTo` method in order to assert that a notification was sent that passes a given "truth test". If at least one notification was sent that passes the given truth test then the assertion will be successful:
+You may pass a closure as the third argument to the `assertNotificationSentTo` method (alongside the notification class) in order to assert that a notification was sent that passes a given "truth test". The closure receives the captured notification instance and the notifiable it was sent to. If at least one notification was sent that passes the given truth test then the assertion will be successful:
 
 ```php
 $this->assertNotificationSentTo(
     $user,
-    function (InvoicePaid $notification) use ($invoice) {
+    InvoicePaid::class,
+    function (InvoicePaid $notification, EntityInterface|AnonymousNotifiable $notifiable) use ($invoice) {
         return $notification->invoiceId === $invoice->id;
     }
 );
 ```
+
+The same closure form is accepted by `assertNotificationSentToAt`, `assertNotificationNotSentTo` (negated) and `assertOnDemandNotificationSent`.
 
 When you use the `NotificationTrait`, all notifications are captured instead of being sent, allowing you to make assertions. The trait provides several helper methods to inspect captured notifications:
 
@@ -1309,7 +1335,7 @@ class VoiceChannel implements ChannelInterface
 
         // Send notification to the $notifiable instance...
 
-        return $response;
+        return null;
     }
 }
 ```
@@ -1320,7 +1346,7 @@ Once your notification channel class has been defined, you need to register it w
 use Crustum\Notification\NotificationManager;
 use App\Notification\Channel\VoiceChannel;
 
-NotificationManager::setChannel('voice', new VoiceChannel());
+NotificationManager::setConfig('voice', ['className' => VoiceChannel::class]);
 ```
 
 Now you may return the channel name from the `via()` method of any of your notifications:
@@ -1368,7 +1394,8 @@ Alternatively, you can register channels using a provider class. Create a provid
 namespace App\Notification\Provider;
 
 use App\Notification\Channel\VoiceChannel;
-use Crustum\Notification\Provider\ChannelProviderInterface;
+use Cake\Core\Configure;
+use Crustum\Notification\Extension\ChannelProviderInterface;
 use Crustum\Notification\Registry\ChannelRegistry;
 
 class VoiceChannelProvider implements ChannelProviderInterface
@@ -1381,7 +1408,12 @@ class VoiceChannelProvider implements ChannelProviderInterface
      */
     public function register(ChannelRegistry $registry): void
     {
-        $registry->add('voice', new VoiceChannel());
+        $config = array_merge(
+            ['timeout' => 30],
+            (array)Configure::read('Notification.channels.voice', []),
+        );
+
+        $registry->load('voice', ['className' => VoiceChannel::class] + $config);
     }
 }
 ```

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Crustum\Notification\Test\TestCase\Message;
 
 use Cake\TestSuite\TestCase;
+use Crustum\Notification\Message\Action;
 use Crustum\Notification\Message\DatabaseMessage;
 
 /**
@@ -158,6 +159,32 @@ class DatabaseMessageTest extends TestCase
         $this->assertEquals($data, $result);
         $this->assertEquals('John Doe', $result['metadata']['user']['name']);
         $this->assertCount(2, $result['actions']);
+    }
+
+    /**
+     * Action objects passed via constructor or data() are serialized.
+     *
+     * @return void
+     */
+    public function testActionObjectsAreSerializedFromConstructorAndData(): void
+    {
+        $action = Action::new('view')->label('View')->url('/posts/1');
+
+        $fromConstructor = DatabaseMessage::new(['actions' => [$action]]);
+        $this->assertSame(
+            [['name' => 'view', 'label' => 'View', 'url' => '/posts/1']],
+            $fromConstructor->toArray()['actions'],
+        );
+
+        $fromData = DatabaseMessage::new()->data(['actions' => [$action]]);
+        $this->assertSame(
+            [['name' => 'view', 'label' => 'View', 'url' => '/posts/1']],
+            $fromData->toArray()['actions'],
+        );
+        $this->assertSame(
+            '{"actions":[{"name":"view","label":"View","url":"\/posts\/1"}]}',
+            json_encode($fromData->toArray(), JSON_THROW_ON_ERROR),
+        );
     }
 
     /**

@@ -98,6 +98,7 @@ class NotificationManager
     public static function setRegistry(ChannelRegistry $registry): void
     {
         static::$_registry = $registry;
+        $registry->dispatchDiscoveryEvent();
     }
 
     /**
@@ -250,7 +251,8 @@ class NotificationManager
     /**
      * Get a sender instance
      *
-     * Reuses a single sender instance while the class and locale stay unchanged.
+     * Reuses a single sender instance while the class and locale stay unchanged,
+     * including the cached sender's current locale.
      *
      * @param string|null $locale Locale for notifications
      * @return \Crustum\Notification\NotificationSender
@@ -263,6 +265,7 @@ class NotificationManager
             !static::$_sender instanceof NotificationSender
             || !(static::$_sender instanceof $class)
             || static::$_senderLocale !== $locale
+            || static::$_sender->getLocale() !== static::$_senderLocale
         ) {
             static::$_sender = new $class($locale);
             static::$_senderLocale = $locale;
@@ -303,23 +306,35 @@ class NotificationManager
     /**
      * Set the locale for notifications
      *
+     * The pending locale is consumed by the next static send, and the
+     * returned sender can also be chained directly:
+     * `NotificationManager::locale('es')->send($users, $notification)`.
+     *
      * @param string $locale Locale code
-     * @return void
+     * @return \Crustum\Notification\NotificationSender Sender carrying the selected locale
      */
-    public static function locale(string $locale): void
+    public static function locale(string $locale): NotificationSender
     {
         static::$_locale = $locale;
         static::clearSenderCache();
+
+        return static::getSender($locale);
     }
 
     /**
      * Get the list of configured channels
      *
-     * @return list<int|string> List of channel names
+     * Includes the bundled default channels, which always resolve even
+     * without an explicit configuration entry.
+     *
+     * @return list<string> List of channel names
      */
     public static function configured(): array
     {
-        return array_keys(static::$_config);
+        return array_values(array_unique([
+            ...array_map(strval(...), array_keys(static::$_config)),
+            ...array_keys(static::_getDefaultChannels()),
+        ]));
     }
 
     /**

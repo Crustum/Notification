@@ -24,7 +24,7 @@ class CouldNotSendNotification extends Exception
      *
      * @var string
      */
-    protected string $channel;
+    protected string $channel = '';
 
     /**
      * Service response data

@@ -26,7 +26,7 @@ class MockChannelProvider implements ChannelProviderInterface
     {
         $registry->load('mock', [
             'className' => MockChannel::class,
-        ]);
+        ] + $this->getDefaultConfig());
     }
 
     /**

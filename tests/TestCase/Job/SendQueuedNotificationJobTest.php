@@ -78,6 +78,17 @@ class SendQueuedNotificationJobTest extends TestCase
     }
 
     /**
+     * The job declares a bounded attempt count for the Cake Queue
+     * limit-attempts extension.
+     *
+     * @return void
+     */
+    public function testJobDeclaresAttemptBound(): void
+    {
+        $this->assertSame(3, SendQueuedNotificationJob::$maxAttempts);
+    }
+
+    /**
      * Test execute method with valid DTO data
      *
      * @return void

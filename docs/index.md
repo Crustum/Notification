@@ -202,6 +202,8 @@ When queueing notifications, a queued job will be created for each recipient and
 
 Queued jobs are dispatched after the current database transaction commits by default, so workers never receive jobs for uncommitted or rolled-back work; outside a transaction they dispatch immediately. Call `afterCommit(false)` on the notification to restore immediate dispatch inside a transaction.
 
+Queued jobs are attempted at most three times; after the last failed attempt the job is rejected terminally instead of being requeued forever. To persist exhausted jobs for inspection, enable `storeFailedJobs` in your queue connection configuration (see the Cake Queue documentation).
+
 Queued notifications travel as DTO data — no PHP serialization is involved. Implement `Crustum\Notification\DtoNotificationInterface` on queued notifications, in one of two shapes:
 
 - DTO-shaped: public constructor-promoted properties holding JSON-safe scalars and arrays. The queue payload is built from those properties and the notification is reconstructed through its constructor.

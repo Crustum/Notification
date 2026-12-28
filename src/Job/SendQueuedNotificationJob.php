@@ -34,6 +34,16 @@ class SendQueuedNotificationJob implements JobInterface
     use LocatorAwareTrait;
 
     /**
+     * Maximum number of attempts before the job is rejected as failed.
+     *
+     * Read by Cake Queue's limit-attempts consumption extension; the
+     * job-level value takes precedence over the worker setting.
+     *
+     * @var int|null
+     */
+    public static ?int $maxAttempts = 3;
+
+    /**
      * Whether the job should be marked as failed on timeout
      *
      * @var bool

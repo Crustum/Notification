@@ -16,6 +16,7 @@ use Cake\TestSuite\TestCase;
 use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\ChannelInterface;
 use Crustum\Notification\Channel\MailChannel;
+use Crustum\Notification\DtoNotificationInterface;
 use Crustum\Notification\Event\NotificationSendingEvent;
 use Crustum\Notification\Job\SendQueuedNotificationJob;
 use Crustum\Notification\Model\Entity\Notification as NotificationEntity;
@@ -1354,5 +1355,61 @@ class NotificationSenderTest extends TestCase
         $jobs = $this->getQueuedJobsByClass(SendQueuedNotificationJob::class);
         $this->assertCount(1, $jobs);
         $this->assertSame(['Posts'], $jobs[0]['data']['notifiable']['relations']);
+    }
+
+    /**
+     * A failure while building a later recipient aborts the whole
+     * fan-out before any job is pushed.
+     *
+     * @return void
+     */
+    public function testQueueFanOutIsAtomicWhenSecondRecipientIsInvalid(): void
+    {
+        $valid = new Entity(['id' => 1]);
+        $valid->setSource('Users');
+        $sourceless = new Entity(['id' => 2]);
+
+        $thrown = null;
+        try {
+            (new NotificationSender())->send([$valid, $sourceless], new TestQueuedDatabaseNotification());
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown);
+        $this->assertJobCount(0);
+    }
+
+    /**
+     * Entity values inside DTO data are rejected before any push.
+     *
+     * @return void
+     */
+    public function testQueueRejectsEntityValuesInDtoDataBeforePushing(): void
+    {
+        $notification = new class (new Entity(['id' => 5])) extends TestDatabaseNotification implements ShouldQueueInterface, DtoNotificationInterface
+        {
+            /**
+             * @param \Cake\Datasource\EntityInterface $contained Contained entity
+             */
+            public function __construct(
+                public EntityInterface $contained,
+            ) {
+            }
+        };
+
+        $entity = new Entity(['id' => 1]);
+        $entity->setSource('Users');
+
+        $thrown = null;
+        try {
+            (new NotificationSender())->send($entity, $notification);
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown);
+        $this->assertStringContainsString('represented by their ids', $thrown->getMessage());
+        $this->assertJobCount(0);
     }
 }

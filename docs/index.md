@@ -1323,7 +1323,7 @@ class VoiceChannel implements ChannelInterface
 
         // Send notification to the $notifiable instance...
 
-        return $response;
+        return null;
     }
 }
 ```
@@ -1334,7 +1334,7 @@ Once your notification channel class has been defined, you need to register it w
 use Crustum\Notification\NotificationManager;
 use App\Notification\Channel\VoiceChannel;
 
-NotificationManager::setChannel('voice', new VoiceChannel());
+NotificationManager::setConfig('voice', ['className' => VoiceChannel::class]);
 ```
 
 Now you may return the channel name from the `via()` method of any of your notifications:
@@ -1382,7 +1382,8 @@ Alternatively, you can register channels using a provider class. Create a provid
 namespace App\Notification\Provider;
 
 use App\Notification\Channel\VoiceChannel;
-use Crustum\Notification\Provider\ChannelProviderInterface;
+use Cake\Core\Configure;
+use Crustum\Notification\Extension\ChannelProviderInterface;
 use Crustum\Notification\Registry\ChannelRegistry;
 
 class VoiceChannelProvider implements ChannelProviderInterface
@@ -1395,7 +1396,12 @@ class VoiceChannelProvider implements ChannelProviderInterface
      */
     public function register(ChannelRegistry $registry): void
     {
-        $registry->add('voice', new VoiceChannel());
+        $config = array_merge(
+            ['timeout' => 30],
+            (array)Configure::read('Notification.channels.voice', []),
+        );
+
+        $registry->load('voice', ['className' => VoiceChannel::class] + $config);
     }
 }
 ```

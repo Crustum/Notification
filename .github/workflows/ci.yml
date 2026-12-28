@@ -17,11 +17,13 @@ jobs:
   tests:
     uses: Crustum/.github/.github/workflows/testsuite-with-db.yml@v1
     with:
-      php-versions: '["8.2", "8.3", "8.4", "8.5", "8.6"]'
+      php-versions: '["8.3", "8.4", "8.5", "8.6"]'
       db-types: '["mysql", "pgsql"]'
+      os: '["ubuntu-24.04", "windows-latest"]'
       db-name: 'notification_test'
+      extensions: 'mbstring, intl, pdo_sqlite'
       test-cmd: 'vendor/bin/phpunit --configuration=phpunit.xml.dist --display-deprecations --display-incomplete --display-skipped'
-      coverage-php: '8.2'
+      coverage-php: '8.3'
       coverage-db: 'mysql'
     secrets: inherit
 

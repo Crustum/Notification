@@ -10,7 +10,7 @@
     ],
     "license": "MIT",
     "require": {
-        "php": ">=8.2",
+        "php": ">=8.3",
         "cakephp/cakephp": "^5.4.1",
         "cakephp/authentication": "*",
         "cakephp/authorization": "*",
@@ -73,10 +73,10 @@
         "test:unit": "phpunit --testsuite=Unit",
         "test:integration": "phpunit --testsuite=Integration",
         "test:coverage": "phpunit --coverage-html coverage",
-        "stan": "phpstan analyse src/ tests/",
+        "stan": "vendor/bin/phpstan analyse src/ tests/",
         "rector-check": "vendor/bin/rector process --dry-run",
         "rector-fix": "vendor/bin/rector process",
-        "stan-tests": "phpstan analyze -c tests/phpstan.neon",
+        "stan-tests": "vendor/bin/phpstan analyze -c tests/phpstan.neon",
         "stan-baseline": "phpstan --generate-baseline",
         "structarmed": "vendor/bin/structarmed analyze src"
     },

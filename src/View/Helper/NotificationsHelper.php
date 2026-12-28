@@ -3,18 +3,24 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\View\Helper;
 
-use Cake\ORM\TableRegistry;
+use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\View\Helper;
 use Crustum\Notification\Model\Entity\Notification;
+use Crustum\Notification\Notification as NotificationClass;
+use Stringable;
 use Throwable;
 
 /**
  * Notifications Helper
  *
  * Helper for rendering and formatting notifications in views
+ *
+ * @uses \Cake\ORM\Locator\LocatorAwareTrait
  */
 class NotificationsHelper extends Helper
 {
+    use LocatorAwareTrait;
+
     /**
      * Helpers
      *
@@ -42,13 +48,11 @@ class NotificationsHelper extends Helper
      */
     public function getNotificationTitle(Notification $notification): string
     {
-        if (class_exists($notification->type)) {
+        $instance = $this->instantiateNotificationType((string)$notification->type);
+        if ($instance instanceof NotificationClass && method_exists($instance, 'getTitle')) {
             try {
-                $instance = new $notification->type();
-                if (method_exists($instance, 'getTitle')) {
-                    return $instance->getTitle();
-                }
-            } catch (Throwable $e) {
+                return $instance->getTitle();
+            } catch (Throwable) {
             }
         }
 
@@ -80,11 +84,7 @@ class NotificationsHelper extends Helper
             return $notification->data['message'];
         }
 
-        if (isset($notification->data['title'])) {
-            return $notification->data['title'];
-        }
-
-        return __('You have a new notification');
+        return $notification->data['title'] ?? __('You have a new notification');
     }
 
     /**
@@ -96,7 +96,7 @@ class NotificationsHelper extends Helper
      */
     public function getNotificationTypes(): array
     {
-        $notificationsTable = TableRegistry::getTableLocator()->get('Crustum/Notification.Notifications');
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
 
         $types = $notificationsTable->find()
             ->select(['type'])
@@ -108,7 +108,7 @@ class NotificationsHelper extends Helper
 
         $typeMap = [];
         foreach ($types as $type) {
-            $parts = explode('\\', $type);
+            $parts = explode('\\', (string)$type);
             $className = end($parts);
             $label = preg_replace('/(?<!^)[A-Z]/', ' $0', $className);
             $typeMap[$type] = __($label ?: $className);
@@ -130,21 +130,39 @@ class NotificationsHelper extends Helper
      */
     public function getNotificationIcon(Notification $notification): string
     {
-        if (class_exists($notification->type)) {
+        $instance = $this->instantiateNotificationType((string)$notification->type);
+        if ($instance instanceof NotificationClass && method_exists($instance, 'getIcon')) {
             try {
-                $instance = new $notification->type();
-                if (method_exists($instance, 'getIcon')) {
-                    return $instance->getIcon();
-                }
-            } catch (Throwable $e) {
+                return $instance->getIcon();
+            } catch (Throwable) {
             }
         }
 
-        if (isset($notification->data['icon'])) {
-            return $notification->data['icon'];
+        return $notification->data['icon'] ?? 'bell';
+    }
+
+    /**
+     * Create a notification instance for display-only method calls.
+     *
+     * The stored type comes from notification data, so only notification
+     * subclasses are created. Classes requiring constructor arguments
+     * cannot be instantiated here and yield no instance; callers fall
+     * back to stored data and derived labels.
+     *
+     * @param string $type Notification class name from stored data
+     * @return \Crustum\Notification\Notification|null
+     */
+    protected function instantiateNotificationType(string $type): ?NotificationClass
+    {
+        if (!is_subclass_of($type, NotificationClass::class)) {
+            return null;
         }
 
-        return 'bell';
+        try {
+            return new $type();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -161,19 +179,42 @@ class NotificationsHelper extends Helper
 
         $output = '<dl class="notification-data">';
         foreach ($notification->data as $key => $value) {
-            if ($key === 'message' || $key === 'title') {
+            if ($key === 'message') {
                 continue;
             }
 
-            $label = __(ucfirst(str_replace('_', ' ', $key)));
+            if ($key === 'title') {
+                continue;
+            }
+
+            $label = __(ucfirst(str_replace('_', ' ', (string)$key)));
             $output .= sprintf(
                 '<dt>%s</dt><dd>%s</dd>',
                 h($label),
-                h($value),
+                $this->formatDataValue($value),
             );
         }
-        $output .= '</dl>';
 
-        return $output;
+        return $output . '</dl>';
+    }
+
+    /**
+     * Format a single notification data value for display.
+     *
+     * Scalars and stringable objects escape as-is; arrays and other
+     * objects render as JSON instead of degrading to "Array".
+     *
+     * @param mixed $value Data value
+     * @return string
+     */
+    protected function formatDataValue(mixed $value): string
+    {
+        if ($value === null || is_scalar($value) || $value instanceof Stringable) {
+            return h((string)($value ?? ''));
+        }
+
+        $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return h($encoded === false ? '' : $encoded);
     }
 }

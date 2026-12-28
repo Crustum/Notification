@@ -163,10 +163,66 @@ return [
                 'null' => false,
             ],
         ],
+        'indexes' => [
+            'idx_notifiable' => [
+                'type' => 'index',
+                'columns' => [
+                    'model',
+                    'foreign_key',
+                    'created',
+                ],
+            ],
+            'idx_model_created' => [
+                'type' => 'index',
+                'columns' => [
+                    'model',
+                    'created',
+                ],
+            ],
+            'idx_type' => [
+                'type' => 'index',
+                'columns' => [
+                    'type',
+                ],
+            ],
+            'idx_read_at' => [
+                'type' => 'index',
+                'columns' => [
+                    'read_at',
+                ],
+            ],
+        ],
         'constraints' => [
             'primary' => [
                 'type' => 'primary',
                 'columns' => [
+                    'id',
+                ],
+            ],
+        ],
+    ],
+    [
+        'table' => 'composite_owners',
+        'columns' => [
+            'tenant_id' => [
+                'type' => 'integer',
+                'null' => false,
+            ],
+            'id' => [
+                'type' => 'integer',
+                'null' => false,
+            ],
+            'name' => [
+                'type' => 'string',
+                'length' => 100,
+                'null' => true,
+            ],
+        ],
+        'constraints' => [
+            'primary' => [
+                'type' => 'primary',
+                'columns' => [
+                    'tenant_id',
                     'id',
                 ],
             ],

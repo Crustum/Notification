@@ -18,7 +18,7 @@ class NotificationSentToChannel extends NotificationConstraintBase
      * @param mixed $other Array with 'channel' and 'class' keys
      * @return bool
      */
-    public function matches(mixed $other): bool
+    protected function matches(mixed $other): bool
     {
         $channel = $other['channel'];
         $notificationClass = $other['class'];
@@ -49,5 +49,21 @@ class NotificationSentToChannel extends NotificationConstraintBase
         }
 
         return 'notification was sent through channel';
+    }
+
+    /**
+     * Failure description naming class, channel and actual captures.
+     *
+     * @param mixed $other Array with 'channel' and 'class' keys
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'notification %s was sent through channel %s (actual: %d captured of class)',
+            $other['class'],
+            $other['channel'],
+            $this->actualClassCount((string)$other['class']),
+        );
     }
 }

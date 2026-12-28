@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Model\Table;
 
-use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Model\Table\NotificationsTable;
 
@@ -35,12 +34,12 @@ class NotificationsTableTest extends TestCase
      *
      * @return void
      */
-    public function setUp(): void
+    protected function setUp(): void
     {
         parent::setUp();
 
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
-        $notificationsTable = TableRegistry::getTableLocator()->get('Crustum/Notification.Notifications');
+        $notificationsTable = $this->getTableLocator()->get('Crustum/Notification.Notifications');
         $this->Notifications = $notificationsTable;
     }
 
@@ -49,9 +48,9 @@ class NotificationsTableTest extends TestCase
      *
      * @return void
      */
-    public function tearDown(): void
+    protected function tearDown(): void
     {
-        TableRegistry::getTableLocator()->clear();
+        $this->getTableLocator()->clear();
 
         parent::tearDown();
     }
@@ -67,7 +66,7 @@ class NotificationsTableTest extends TestCase
         $results = $query->all()->extract('id')->toArray();
 
         $this->assertCount(1, $results);
-        $this->assertContains('notification-read-1', $results);
+        $this->assertContains('a1111111-1111-4111-8111-111111111111', $results);
     }
 
     /**
@@ -81,8 +80,8 @@ class NotificationsTableTest extends TestCase
         $results = $query->all()->extract('id')->toArray();
 
         $this->assertCount(2, $results);
-        $this->assertContains('notification-unread-1', $results);
-        $this->assertContains('notification-unread-2', $results);
+        $this->assertContains('b2222222-2222-4222-8222-222222222222', $results);
+        $this->assertContains('c3333333-3333-4333-8333-333333333333', $results);
     }
 
     /**
@@ -97,6 +96,7 @@ class NotificationsTableTest extends TestCase
 
         $this->assertCount(2, $results);
         foreach ($results as $notification) {
+            /** @var \Crustum\Notification\Model\Entity\Notification $notification */
             $this->assertEquals('Users', $notification->model);
         }
     }
@@ -117,6 +117,7 @@ class NotificationsTableTest extends TestCase
 
         $this->assertCount(2, $results);
         foreach ($results as $notification) {
+            /** @var \Crustum\Notification\Model\Entity\Notification $notification */
             $this->assertEquals('Users', $notification->model);
             $this->assertEquals('user-uuid-1', $notification->foreign_key);
         }
@@ -129,6 +130,7 @@ class NotificationsTableTest extends TestCase
      */
     public function testMarkAsRead(): void
     {
+        /** @var \Crustum\Notification\Model\Entity\Notification $notification */
         $notification = $this->Notifications->find('unread')->first();
         $this->assertNull($notification->read_at);
 
@@ -147,6 +149,7 @@ class NotificationsTableTest extends TestCase
      */
     public function testMarkAsReadReturnsFalseIfAlreadyRead(): void
     {
+        /** @var \Crustum\Notification\Model\Entity\Notification $notification */
         $notification = $this->Notifications->find('read')->first();
 
         $success = $this->Notifications->markAsRead($notification->id);
@@ -169,6 +172,7 @@ class NotificationsTableTest extends TestCase
         $this->assertGreaterThan(0, $count);
 
         foreach ($ids as $id) {
+            /** @var \Crustum\Notification\Model\Entity\Notification $notification */
             $notification = $this->Notifications->get($id);
             $this->assertNotNull($notification->read_at);
         }
@@ -203,12 +207,58 @@ class NotificationsTableTest extends TestCase
     }
 
     /**
+     * Test markManyAsUnread marks multiple notifications as unread
+     *
+     * @return void
+     */
+    public function testMarkManyAsUnread(): void
+    {
+        $notifications = $this->Notifications->find('read')->all();
+        $ids = $notifications->extract('id')->toArray();
+        $this->assertNotEmpty($ids);
+
+        $count = $this->Notifications->markManyAsUnread($ids);
+
+        $this->assertEquals(count($ids), $count);
+
+        foreach ($ids as $id) {
+            /** @var \Crustum\Notification\Model\Entity\Notification $notification */
+            $notification = $this->Notifications->get($id);
+            $this->assertNull($notification->read_at);
+        }
+    }
+
+    /**
+     * Test markAllAsUnread marks all for specific entity as unread
+     *
+     * @return void
+     */
+    public function testMarkAllAsUnread(): void
+    {
+        $readBefore = $this->Notifications
+            ->find('forModel', model: 'Users', foreign_key: 'user-uuid-1')
+            ->find('read')
+            ->count();
+        $this->assertGreaterThan(0, $readBefore);
+
+        $count = $this->Notifications->markAllAsUnread('Users', 'user-uuid-1');
+
+        $this->assertEquals($readBefore, $count);
+        $readAfter = $this->Notifications
+            ->find('forModel', model: 'Users', foreign_key: 'user-uuid-1')
+            ->find('read')
+            ->count();
+        $this->assertEquals(0, $readAfter);
+    }
+
+    /**
      * Test markAsUnread marks notification as unread
      *
      * @return void
      */
     public function testMarkAsUnread(): void
     {
+        /** @var \Crustum\Notification\Model\Entity\Notification $notification */
         $notification = $this->Notifications->find('read')->first();
         $this->assertNotNull($notification->read_at);
 
@@ -218,5 +268,83 @@ class NotificationsTableTest extends TestCase
 
         $notification = $this->Notifications->get($notification->id);
         $this->assertNull($notification->read_at);
+    }
+
+    /**
+     * An explicit id in the entity data survives marshalling on save.
+     *
+     * @return void
+     */
+    public function testNewEntityPreservesExplicitId(): void
+    {
+        $id = 'd4444444-4444-4444-8444-444444444444';
+        $entity = $this->Notifications->newEntity([
+            'id' => $id,
+            'model' => 'Users',
+            'foreign_key' => '1',
+            'type' => 'App\\Notification\\WelcomeNotification',
+            'data' => ['message' => 'Preserved id'],
+        ]);
+
+        $saved = $this->Notifications->save($entity);
+
+        $this->assertNotFalse($saved);
+        $this->assertSame($id, $saved->get('id'));
+    }
+
+    /**
+     * Missing ids return false instead of throwing, per the documented
+     * boolean contract of the mark methods.
+     *
+     * @return void
+     */
+    public function testMarkMethodsReturnFalseForMissingId(): void
+    {
+        $missingId = 'f6666666-6666-4666-8666-666666666666';
+
+        $this->assertFalse($this->Notifications->markAsRead($missingId));
+        $this->assertFalse($this->Notifications->markAsUnread($missingId));
+        $this->assertFalse($this->Notifications->markAsRead($missingId, 'Users', '1'));
+        $this->assertFalse($this->Notifications->markAsUnread($missingId, 'Users', '1'));
+    }
+
+    /**
+     * Bulk marking bumps the modified timestamp like the single save path.
+     *
+     * @return void
+     */
+    public function testBulkMarkingBumpsModified(): void
+    {
+        $unreadId = 'b2222222-2222-4222-8222-222222222222';
+        $originalModified = $this->Notifications->get($unreadId)->get('modified');
+
+        $this->Notifications->markManyAsRead([$unreadId]);
+
+        $afterMany = $this->Notifications->get($unreadId);
+        $this->assertNotEquals($originalModified, $afterMany->get('modified'));
+
+        $readId = 'a1111111-1111-4111-8111-111111111111';
+        $originalModified = $this->Notifications->get($readId)->get('modified');
+
+        $this->Notifications->markAllAsUnread('Users', 'user-uuid-1');
+
+        $afterAll = $this->Notifications->get($readId);
+        $this->assertNotEquals($originalModified, $afterAll->get('modified'));
+    }
+
+    /**
+     * The notifications schema carries the owner lookup indexes, matching
+     * the shipped migration.
+     *
+     * @return void
+     */
+    public function testNotificationsSchemaHasOwnerIndexes(): void
+    {
+        $schema = $this->Notifications->getSchema();
+
+        $this->assertContains('idx_notifiable', $schema->indexes());
+        $index = $schema->getIndex('idx_notifiable');
+        $this->assertNotNull($index);
+        $this->assertEquals(['model', 'foreign_key', 'created'], $index['columns']);
     }
 }

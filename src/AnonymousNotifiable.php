@@ -34,10 +34,9 @@ class AnonymousNotifiable
      *
      * @param string $channel Channel name
      * @param mixed $route Routing information (channel name, webhook URL, etc.)
-     * @return $this
      * @throws \InvalidArgumentException When attempting to route database channel
      */
-    public function route(string $channel, mixed $route)
+    public function route(string $channel, mixed $route): static
     {
         if ($channel === 'database') {
             throw new InvalidArgumentException(
@@ -48,6 +47,16 @@ class AnonymousNotifiable
         $this->routes[$channel] = $route;
 
         return $this;
+    }
+
+    /**
+     * Get all routes set on this notifiable
+     *
+     * @return array<string, mixed>
+     */
+    public function routes(): array
+    {
+        return $this->routes;
     }
 
     /**

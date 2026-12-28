@@ -26,7 +26,7 @@ class NotificationsFixture extends TestFixture
      */
     public array $records = [
         [
-            'id' => 'notification-read-1',
+            'id' => 'a1111111-1111-4111-8111-111111111111',
             'model' => 'Users',
             'foreign_key' => 'user-uuid-1',
             'type' => 'App\\Notification\\WelcomeNotification',
@@ -36,7 +36,7 @@ class NotificationsFixture extends TestFixture
             'modified' => '2025-10-12 10:00:00',
         ],
         [
-            'id' => 'notification-unread-1',
+            'id' => 'b2222222-2222-4222-8222-222222222222',
             'model' => 'Users',
             'foreign_key' => 'user-uuid-1',
             'type' => 'App\\Notification\\MessageNotification',
@@ -46,7 +46,7 @@ class NotificationsFixture extends TestFixture
             'modified' => '2025-10-13 08:00:00',
         ],
         [
-            'id' => 'notification-unread-2',
+            'id' => 'c3333333-3333-4333-8333-333333333333',
             'model' => 'Posts',
             'foreign_key' => 'post-id-1',
             'type' => 'App\\Notification\\CommentNotification',

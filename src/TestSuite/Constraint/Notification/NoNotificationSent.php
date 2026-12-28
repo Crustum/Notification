@@ -18,11 +18,11 @@ class NoNotificationSent extends NotificationConstraintBase
      * @param mixed $other Not used
      * @return bool
      */
-    public function matches(mixed $other): bool
+    protected function matches(mixed $other): bool
     {
         $notifications = $this->getNotifications();
 
-        return empty($notifications);
+        return $notifications === [];
     }
 
     /**
@@ -34,7 +34,7 @@ class NoNotificationSent extends NotificationConstraintBase
     {
         $notifications = $this->getNotifications();
 
-        if (!empty($notifications)) {
+        if ($notifications !== []) {
             $classes = array_unique(array_column($notifications, 'notification_class'));
 
             return sprintf(
@@ -44,5 +44,20 @@ class NoNotificationSent extends NotificationConstraintBase
         }
 
         return 'no notifications were sent';
+    }
+
+    /**
+     * Failure description with the actual captured total and classes.
+     *
+     * @param mixed $other Not used
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'no notifications were sent (actual: %d captured: %s)',
+            count($this->getNotifications()),
+            $this->capturedClassList(),
+        );
     }
 }

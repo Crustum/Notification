@@ -15,6 +15,7 @@ use Cake\Event\EventManager;
 use Cake\Utility\Inflector;
 use Crustum\Notification\Registry\ChannelRegistry;
 use Exception;
+use Override;
 
 /**
  * Command for generating Notification classes
@@ -95,7 +96,7 @@ class NotificationCommand extends BakeCommand
 
         if (is_string($content)) {
             $forceOption = $args->getOption('force');
-            $force = is_bool($forceOption) ? $forceOption : false;
+            $force = is_bool($forceOption) && $forceOption;
             $io->createFile($filename, $content, $force);
         }
 
@@ -153,8 +154,9 @@ class NotificationCommand extends BakeCommand
         if ($this->plugin) {
             $path = $this->_pluginPath($this->plugin) . 'src/' . $this->pathFragment;
         }
+
         $prefix = $this->getPrefix($args);
-        if ($prefix) {
+        if ($prefix !== '' && $prefix !== '0') {
             $path .= $prefix . DIRECTORY_SEPARATOR;
         }
 
@@ -167,10 +169,10 @@ class NotificationCommand extends BakeCommand
      * @param \Cake\Console\ConsoleOptionParser $parser The parser to configure
      * @return \Cake\Console\ConsoleOptionParser
      */
-    public function buildOptionParser(ConsoleOptionParser $parser): ConsoleOptionParser
+    protected function buildOptionParser(ConsoleOptionParser $parser): ConsoleOptionParser
     {
         $parser = $this->_setCommonOptions($parser);
-        $parser->setDescription('Bake Notification class.')
+        $parser->setDescription(static::getDescription())
             ->addArgument('name', [
                 'help' => 'Name of the notification class to generate (e.g., UserMentioned, OrderShipped). "Notification" suffix will be added automatically.',
                 'required' => true,
@@ -190,6 +192,15 @@ class NotificationCommand extends BakeCommand
     public static function defaultName(): string
     {
         return 'bake notification';
+    }
+
+    /**
+     * @inheritDoc
+     */
+    #[Override]
+    public static function getDescription(): string
+    {
+        return 'Bake a Notification class';
     }
 
     /**
@@ -224,12 +235,14 @@ class NotificationCommand extends BakeCommand
     {
         $channelsOption = (string)$args->getOption('channels');
 
-        if ($channelsOption) {
+        if ($channelsOption !== '' && $channelsOption !== '0') {
             if ($channelsOption === 'all') {
-                return array_keys($this->getAvailableChannels());
+                $selected = array_keys($this->getAvailableChannels());
+            } else {
+                $selected = array_map(trim(...), explode(',', $channelsOption));
             }
 
-            return array_map('trim', explode(',', $channelsOption));
+            return $this->filterBakeableChannels($selected, $io);
         }
 
         $available = $this->getAvailableChannels();
@@ -239,10 +252,37 @@ class NotificationCommand extends BakeCommand
         $selection = $io->ask('Select channels (comma-separated or "all")', 'database');
 
         if ($selection === 'all') {
-            return $channelNames;
+            $selected = $channelNames;
+        } else {
+            $selected = array_map(trim(...), explode(',', $selection));
         }
 
-        return array_map('trim', explode(',', $selection));
+        return $this->filterBakeableChannels($selected, $io);
+    }
+
+    /**
+     * Drop unknown or template-less channels with a warning.
+     *
+     * @param array<string> $selected Selected channel names
+     * @param \Cake\Console\ConsoleIo $io Console IO
+     * @return array<string>
+     */
+    protected function filterBakeableChannels(array $selected, ConsoleIo $io): array
+    {
+        $selected = array_values(array_filter($selected, static fn(string $channel): bool => $channel !== ''));
+        $bakeable = [];
+        foreach (array_keys($this->getAvailableChannels()) as $channel) {
+            if (in_array($channel, ['database', 'mail'], true) || $this->findChannelTemplate($channel) !== null) {
+                $bakeable[] = $channel;
+            }
+        }
+
+        $unknown = array_values(array_diff($selected, $bakeable));
+        if ($unknown !== []) {
+            $io->err('<warning>Unknown channels will be skipped: ' . implode(', ', $unknown) . '</warning>');
+        }
+
+        return array_values(array_intersect($selected, $bakeable));
     }
 
     /**
@@ -264,9 +304,7 @@ class NotificationCommand extends BakeCommand
         $registeredChannels = $registry->loaded();
 
         foreach ($registeredChannels as $channelName) {
-            if (!isset($channels[$channelName])) {
-                $channels[$channelName] = ['discovered' => true];
-            }
+            $channels[$channelName] ??= ['discovered' => true];
         }
 
         return $channels;
@@ -305,7 +343,7 @@ class NotificationCommand extends BakeCommand
      */
     protected function findChannelTemplate(string $channelName): ?string
     {
-        if (in_array($channelName, ['database', 'mail'])) {
+        if (in_array($channelName, ['database', 'mail'], true)) {
             return null;
         }
 
@@ -320,7 +358,7 @@ class NotificationCommand extends BakeCommand
                 if (file_exists($templatePath)) {
                     return $templatePath;
                 }
-            } catch (Exception $e) {
+            } catch (Exception) {
                 continue;
             }
         }
@@ -336,7 +374,7 @@ class NotificationCommand extends BakeCommand
      */
     protected function findChannelImports(string $channelName): array
     {
-        if (in_array($channelName, ['database', 'mail'])) {
+        if (in_array($channelName, ['database', 'mail'], true)) {
             return [];
         }
 
@@ -354,9 +392,9 @@ class NotificationCommand extends BakeCommand
                         continue;
                     }
 
-                    return array_filter(array_map('trim', explode("\n", $content)));
+                    return array_filter(array_map(trim(...), explode("\n", $content)));
                 }
-            } catch (Exception $e) {
+            } catch (Exception) {
                 continue;
             }
         }

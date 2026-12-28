@@ -55,6 +55,7 @@ class NotifiableBehavior extends Behavior
             'className' => 'Crustum/Notification.Notifications',
             'foreignKey' => 'foreign_key',
             'conditions' => ['Notifications.model' => $modelName],
+            'sort' => ['Notifications.created' => 'DESC'],
             'dependent' => true,
             'cascadeCallbacks' => true,
         ]);

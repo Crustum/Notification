@@ -6,8 +6,9 @@ namespace Crustum\Notification\Test\TestCase\Registry;
 use Cake\Event\Event;
 use Cake\Event\EventManager;
 use Cake\TestSuite\TestCase;
+use Crustum\Notification\Channel\DatabaseChannel;
+use Crustum\Notification\NotificationManager;
 use Crustum\Notification\Registry\ChannelRegistry;
-use ReflectionClass;
 
 /**
  * ChannelRegistry Test
@@ -16,20 +17,6 @@ use ReflectionClass;
  */
 class ChannelRegistryTest extends TestCase
 {
-    /**
-     * Reset discovery flag before each test
-     *
-     * @return void
-     */
-    public function setUp(): void
-    {
-        parent::setUp();
-
-        $reflection = new ReflectionClass(ChannelRegistry::class);
-        $property = $reflection->getProperty('_discoveryDispatched');
-        $property->setValue(null, false);
-    }
-
     /**
      * Test discovery event is dispatched
      *
@@ -71,7 +58,7 @@ class ChannelRegistryTest extends TestCase
                 /** @var \Crustum\Notification\Registry\ChannelRegistry $registry */
                 $registry = $event->getSubject();
                 $registry->load('test', [
-                    'className' => 'Crustum\Notification\Channel\DatabaseChannel',
+                    'className' => DatabaseChannel::class,
                 ]);
             },
         );
@@ -82,5 +69,89 @@ class ChannelRegistryTest extends TestCase
         $this->assertTrue($registry->has('test'));
 
         EventManager::instance()->off('Notification.Registry.discover');
+    }
+
+    /**
+     * A replacement registry still runs discovery for itself.
+     *
+     * @return void
+     */
+    public function testSecondRegistryStillDispatchesDiscovery(): void
+    {
+        $subjects = [];
+
+        EventManager::instance()->on(
+            'Notification.Registry.discover',
+            function (Event $event) use (&$subjects): void {
+                $subjects[] = $event->getSubject();
+            },
+        );
+
+        try {
+            $first = new ChannelRegistry();
+            $first->dispatchDiscoveryEvent();
+            $first->dispatchDiscoveryEvent();
+
+            $second = new ChannelRegistry();
+            $second->dispatchDiscoveryEvent();
+        } finally {
+            EventManager::instance()->off('Notification.Registry.discover');
+        }
+
+        $this->assertSame([$first, $second], $subjects);
+    }
+
+    /**
+     * Unloading a channel that is not loaded is a no-op, so dropping a
+     * configured-but-never-loaded channel stays safe.
+     *
+     * @return void
+     */
+    public function testUnloadMissingChannelIsNoOp(): void
+    {
+        $registry = new ChannelRegistry();
+
+        $result = $registry->unload('missing');
+
+        $this->assertSame($registry, $result);
+        $this->assertFalse($registry->has('missing'));
+    }
+
+    /**
+     * Unloading a loaded channel removes it from the registry.
+     *
+     * @return void
+     */
+    public function testUnloadRemovesLoadedChannel(): void
+    {
+        $registry = new ChannelRegistry();
+        $registry->load('database', ['className' => DatabaseChannel::class]);
+        $this->assertTrue($registry->has('database'));
+
+        $result = $registry->unload('database');
+
+        $this->assertSame($registry, $result);
+        $this->assertFalse($registry->has('database'));
+    }
+
+    /**
+     * Dropping a configured channel that was never loaded must not throw:
+     * configuration drops unload through this registry.
+     *
+     * @return void
+     */
+    public function testConfigDropWithoutLoadingChannelIsSafe(): void
+    {
+        NotificationManager::drop('probe-channel');
+        NotificationManager::setConfig('probe-channel', [
+            'className' => DatabaseChannel::class,
+        ]);
+
+        try {
+            $this->assertTrue(NotificationManager::drop('probe-channel'));
+            $this->assertNull(NotificationManager::getConfig('probe-channel'));
+        } finally {
+            NotificationManager::drop('probe-channel');
+        }
     }
 }

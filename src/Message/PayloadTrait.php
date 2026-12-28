@@ -3,11 +3,16 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Message;
 
+use Cake\Routing\Router;
+
 /**
  * Payload Trait
  *
  * Provides fluent builder methods for notification payload data.
- * Used by DatabaseMessage and BroadcastMessage.
+ * Used by DatabaseMessage and BroadcastMessage. The using class must
+ * declare the data property the builders write to.
+ *
+ * @property array<string, mixed> $data Payload data storage declared by the using class
  */
 trait PayloadTrait
 {
@@ -15,7 +20,6 @@ trait PayloadTrait
      * Set the notification title
      *
      * @param string $title Title text
-     * @return static
      */
     public function title(string $title): static
     {
@@ -28,7 +32,6 @@ trait PayloadTrait
      * Set the notification message
      *
      * @param string $message Message text
-     * @return static
      */
     public function message(string $message): static
     {
@@ -41,7 +44,6 @@ trait PayloadTrait
      * Set the notification type
      *
      * @param string $type Type (success, info, warning, danger)
-     * @return static
      */
     public function type(string $type): static
     {
@@ -53,12 +55,11 @@ trait PayloadTrait
     /**
      * Set the action URL
      *
-     * @param string $url Action URL
-     * @return static
+     * @param array<array-key, mixed>|string $url Target URL or routing array
      */
-    public function actionUrl(string $url): static
+    public function actionUrl(array|string $url): static
     {
-        $this->data['action_url'] = $url;
+        $this->data['action_url'] = is_array($url) ? Router::url($url, true) : $url;
 
         return $this;
     }
@@ -67,7 +68,6 @@ trait PayloadTrait
      * Set the icon
      *
      * @param string $icon Icon identifier
-     * @return static
      */
     public function icon(string $icon): static
     {
@@ -80,7 +80,6 @@ trait PayloadTrait
      * Set the icon CSS class
      *
      * @param string $iconClass CSS class (e.g., 'fa fa-check')
-     * @return static
      */
     public function iconClass(string $iconClass): static
     {
@@ -93,7 +92,6 @@ trait PayloadTrait
      * Set notification actions
      *
      * @param array<\Crustum\Notification\Message\Action|array<string, mixed>> $actions Action buttons
-     * @return static
      */
     public function actions(array $actions): static
     {
@@ -109,13 +107,10 @@ trait PayloadTrait
      * Add a single action
      *
      * @param \Crustum\Notification\Message\Action|array<string, mixed> $action Action button
-     * @return static
      */
     public function addAction(Action|array $action): static
     {
-        if (!isset($this->data['actions'])) {
-            $this->data['actions'] = [];
-        }
+        $this->data['actions'] ??= [];
 
         $this->data['actions'][] = $action instanceof Action ? $action->toArray() : $action;
 

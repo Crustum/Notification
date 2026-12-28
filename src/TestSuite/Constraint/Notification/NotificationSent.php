@@ -18,7 +18,7 @@ class NotificationSent extends NotificationConstraintBase
      * @param mixed $other Notification class name
      * @return bool
      */
-    public function matches(mixed $other): bool
+    protected function matches(mixed $other): bool
     {
         $notificationClass = $other;
         $notifications = $this->getNotifications();
@@ -44,5 +44,18 @@ class NotificationSent extends NotificationConstraintBase
         }
 
         return 'notification was sent';
+    }
+
+    /**
+     * Failure description naming the expected class and actual captures.
+     *
+     * @param mixed $other Notification class name
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        $actual = $this->actualClassCount((string)$other);
+
+        return sprintf('notification %s was sent (actual: %d captured)', $other, $actual);
     }
 }

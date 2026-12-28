@@ -11,8 +11,11 @@ namespace Crustum\Notification\Message;
 class MailMessage
 {
     public const LEVEL_INFO = 'info';
+
     public const LEVEL_SUCCESS = 'success';
+
     public const LEVEL_ERROR = 'error';
+
     public const LEVEL_WARNING = 'warning';
 
     /**
@@ -35,6 +38,34 @@ class MailMessage
      * @var array<string, mixed>
      */
     public array $viewData = [];
+
+    /**
+     * Layout name overriding the mail view layout
+     *
+     * @var string|null
+     */
+    public ?string $layout = null;
+
+    /**
+     * Theme name for view rendering
+     *
+     * @var string|null
+     */
+    public ?string $theme = null;
+
+    /**
+     * Plugin name for view rendering
+     *
+     * @var string|null
+     */
+    public ?string $plugin = null;
+
+    /**
+     * View helpers to register for rendering
+     *
+     * @var array<string>
+     */
+    public array $helpers = [];
 
     /**
      * Message level (info, success, error, warning)
@@ -122,8 +153,6 @@ class MailMessage
 
     /**
      * Create a new mail message
-     *
-     * @return static
      */
     public static function create(): static
     {
@@ -134,7 +163,6 @@ class MailMessage
      * Set the subject
      *
      * @param string $subject Email subject
-     * @return static
      */
     public function subject(string $subject): static
     {
@@ -148,7 +176,6 @@ class MailMessage
      *
      * @param string $view Template name
      * @param array<string, mixed> $data View data
-     * @return static
      */
     public function view(string $view, array $data = []): static
     {
@@ -159,10 +186,60 @@ class MailMessage
     }
 
     /**
+     * Set the layout used to render the mail view
+     *
+     * Applies to both the default notification template and custom
+     * views; unset keeps the channel defaults.
+     *
+     * @param string|null $layout Layout name, or null to clear
+     */
+    public function layout(?string $layout): static
+    {
+        $this->layout = $layout;
+
+        return $this;
+    }
+
+    /**
+     * Set the theme used to render the mail view
+     *
+     * @param string|null $theme Theme name, or null to clear
+     */
+    public function theme(?string $theme): static
+    {
+        $this->theme = $theme;
+
+        return $this;
+    }
+
+    /**
+     * Set the plugin context used to render the mail view
+     *
+     * @param string|null $plugin Plugin name, or null to clear
+     */
+    public function plugin(?string $plugin): static
+    {
+        $this->plugin = $plugin;
+
+        return $this;
+    }
+
+    /**
+     * Add view helpers available while rendering the mail view
+     *
+     * @param array<string> $helpers Helper names or instances
+     */
+    public function helpers(array $helpers): static
+    {
+        $this->helpers = $helpers;
+
+        return $this;
+    }
+
+    /**
      * Set the message level
      *
      * @param string $level Level (info, success, error, warning)
-     * @return static
      */
     public function level(string $level): static
     {
@@ -173,8 +250,6 @@ class MailMessage
 
     /**
      * Set level to success
-     *
-     * @return static
      */
     public function success(): static
     {
@@ -183,8 +258,6 @@ class MailMessage
 
     /**
      * Set level to error
-     *
-     * @return static
      */
     public function error(): static
     {
@@ -193,8 +266,6 @@ class MailMessage
 
     /**
      * Set level to warning
-     *
-     * @return static
      */
     public function warning(): static
     {
@@ -205,7 +276,6 @@ class MailMessage
      * Set the greeting
      *
      * @param string $greeting Greeting text
-     * @return static
      */
     public function greeting(string $greeting): static
     {
@@ -218,7 +288,6 @@ class MailMessage
      * Set the salutation
      *
      * @param string $salutation Salutation text
-     * @return static
      */
     public function salutation(string $salutation): static
     {
@@ -231,7 +300,6 @@ class MailMessage
      * Add a line of text
      *
      * @param string $line Text line
-     * @return static
      */
     public function line(string $line): static
     {
@@ -249,7 +317,6 @@ class MailMessage
      *
      * @param bool $condition Condition to check
      * @param string $line Text line
-     * @return static
      */
     public function lineIf(bool $condition, string $line): static
     {
@@ -265,7 +332,6 @@ class MailMessage
      *
      * @param string $text Button text
      * @param string $url Button URL
-     * @return static
      */
     public function action(string $text, string $url): static
     {
@@ -280,7 +346,6 @@ class MailMessage
      *
      * @param string $address Email address
      * @param string|null $name Sender name
-     * @return static
      */
     public function from(string $address, ?string $name = null): static
     {
@@ -294,7 +359,6 @@ class MailMessage
      *
      * @param string $address Email address
      * @param string|null $name Name
-     * @return static
      */
     public function replyTo(string $address, ?string $name = null): static
     {
@@ -308,7 +372,6 @@ class MailMessage
      *
      * @param string $address Email address
      * @param string|null $name Name
-     * @return static
      */
     public function cc(string $address, ?string $name = null): static
     {
@@ -322,7 +385,6 @@ class MailMessage
      *
      * @param string $address Email address
      * @param string|null $name Name
-     * @return static
      */
     public function bcc(string $address, ?string $name = null): static
     {
@@ -336,7 +398,6 @@ class MailMessage
      *
      * @param string $file File path
      * @param array<string, mixed> $options Attachment options
-     * @return static
      */
     public function attach(string $file, array $options = []): static
     {

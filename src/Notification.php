@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Crustum\Notification;
 
 use Cake\Datasource\EntityInterface;
-use Crustum\Notification\Message\DatabaseMessage;
 use Crustum\Notification\Trait\SerializesNotificationTrait;
+use RuntimeException;
 
 /**
  * Notification Base Class
@@ -71,12 +71,46 @@ abstract class Notification
     protected ?int $delay = null;
 
     /**
+     * Whether the queued job should ACK when the notifiable entity is missing
+     *
+     * @var bool
+     */
+    protected bool $deleteWhenMissingModels = false;
+
+    /**
+     * Whether the queued job should be marked as failed on timeout
+     *
+     * @var bool
+     */
+    protected bool $failOnTimeout = false;
+
+    /**
+     * Whether worker crashes should count towards the maximum exceptions
+     *
+     * Forward-compat hint carried in the queue payload. The Cake queue
+     * worker currently ignores it.
+     *
+     * @var bool
+     */
+    protected bool $countCrashesAsExceptions = false;
+
+    /**
+     * Whether queued dispatch should wait for the transaction commit
+     *
+     * Defaults to true so jobs are never pushed inside an open
+     * transaction; disable per notification with afterCommit(false).
+     *
+     * @var bool
+     */
+    protected bool $afterCommit = true;
+
+    /**
      * Get the notification delivery channels
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity to notify
-     * @return array<string> Array of channel names
+     * @return array<string|\UnitEnum>|string Channel names, enum cases, or a single channel name
      */
-    abstract public function via(EntityInterface|AnonymousNotifiable $notifiable): array;
+    abstract public function via(EntityInterface|AnonymousNotifiable $notifiable): array|string;
 
     /**
      * Set the notification ID
@@ -192,14 +226,109 @@ abstract class Notification
     }
 
     /**
+     * Set whether the queued job should ACK when the notifiable entity is missing
+     *
+     * @param bool $value True to drop the job quietly when the notifiable row is gone
+     * @return $this
+     */
+    public function deleteWhenMissingModels(bool $value = true)
+    {
+        $this->deleteWhenMissingModels = $value;
+
+        return $this;
+    }
+
+    /**
+     * Whether the queued job should ACK when the notifiable entity is missing
+     *
+     * @return bool
+     */
+    public function shouldDeleteWhenMissingModels(): bool
+    {
+        return $this->deleteWhenMissingModels;
+    }
+
+    /**
+     * Set whether the queued job should be marked as failed on timeout
+     *
+     * @param bool $value True to fail the job on timeout
+     * @return $this
+     */
+    public function failOnTimeout(bool $value = true)
+    {
+        $this->failOnTimeout = $value;
+
+        return $this;
+    }
+
+    /**
+     * Whether the queued job should be marked as failed on timeout
+     *
+     * @return bool
+     */
+    public function shouldFailOnTimeout(): bool
+    {
+        return $this->failOnTimeout;
+    }
+
+    /**
+     * Set whether worker crashes should count towards the maximum exceptions
+     *
+     * Forward-compat hint carried in the queue payload. The Cake queue
+     * worker currently ignores it.
+     *
+     * @param bool $value True to count worker crashes as exceptions
+     * @return $this
+     */
+    public function countCrashesAsExceptions(bool $value = true)
+    {
+        $this->countCrashesAsExceptions = $value;
+
+        return $this;
+    }
+
+    /**
+     * Whether worker crashes should count towards the maximum exceptions
+     *
+     * @return bool
+     */
+    public function shouldCountCrashesAsExceptions(): bool
+    {
+        return $this->countCrashesAsExceptions;
+    }
+
+    /**
+     * Set whether queued dispatch should wait for the transaction commit
+     *
+     * @param bool $value True to dispatch queued jobs only after commit
+     * @return $this
+     */
+    public function afterCommit(bool $value = true)
+    {
+        $this->afterCommit = $value;
+
+        return $this;
+    }
+
+    /**
+     * Whether queued dispatch should wait for the transaction commit
+     *
+     * @return bool
+     */
+    public function shouldDispatchAfterCommit(): bool
+    {
+        return $this->afterCommit;
+    }
+
+    /**
      * Get the database representation of the notification
      *
      * Override this method to provide notification data for database storage.
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification
-     * @return \Crustum\Notification\Message\DatabaseMessage|array<string, mixed> Database message or array
+     * @return mixed Database message, array, or object exposing toArray() / a public data property
      */
-    public function toDatabase(EntityInterface|AnonymousNotifiable $notifiable): DatabaseMessage|array
+    public function toDatabase(EntityInterface|AnonymousNotifiable $notifiable): mixed
     {
         return $this->toArray($notifiable);
     }
@@ -211,10 +340,11 @@ abstract class Notification
      *
      * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable The entity receiving the notification
      * @return array<string, mixed> Notification data
+     * @throws \RuntimeException When neither toDatabase() nor toArray() is defined by the subclass
      */
     public function toArray(EntityInterface|AnonymousNotifiable $notifiable): array
     {
-        return [];
+        throw new RuntimeException('Notification is missing toDatabase / toArray method.');
     }
 
     /**

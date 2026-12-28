@@ -49,14 +49,13 @@ class DatabaseMessage
      */
     public function __construct(array $data = [])
     {
-        $this->data = $data;
+        $this->data = $this->normalizeData($data);
     }
 
     /**
      * Create a new database message instance
      *
      * @param array<string, mixed> $data Initial notification data
-     * @return static
      * @phpstan-return static
      */
     public static function new(array $data = []): static
@@ -68,13 +67,30 @@ class DatabaseMessage
      * Set the data for the notification
      *
      * @param array<string, mixed> $data Notification data
-     * @return static
      */
     public function data(array $data): static
     {
-        $this->data = $data;
+        $this->data = $this->normalizeData($data);
 
         return $this;
+    }
+
+    /**
+     * Serialize Action objects carried in the actions key.
+     *
+     * @param array<string, mixed> $data Notification data
+     * @return array<string, mixed>
+     */
+    protected function normalizeData(array $data): array
+    {
+        if (isset($data['actions']) && is_array($data['actions'])) {
+            $data['actions'] = array_map(
+                static fn(mixed $action): mixed => $action instanceof Action ? $action->toArray() : $action,
+                $data['actions'],
+            );
+        }
+
+        return $data;
     }
 
     /**

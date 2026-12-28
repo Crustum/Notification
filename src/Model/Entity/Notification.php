@@ -54,6 +54,7 @@ class Notification extends Entity
      */
     #[Override]
     protected array $patchable = [
+        'id' => true,
         'model' => true,
         'foreign_key' => true,
         'type' => true,

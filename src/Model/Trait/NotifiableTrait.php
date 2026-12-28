@@ -5,6 +5,8 @@ namespace Crustum\Notification\Model\Trait;
 
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\Query\SelectQuery;
+use Cake\Utility\Inflector;
+use Crustum\Notification\Model\Table\NotificationsTable;
 use Crustum\Notification\Notification;
 use Crustum\Notification\NotificationManager;
 
@@ -75,14 +77,26 @@ trait NotifiableTrait
      */
     public function routeNotificationFor(object $entity, string $channel, ?Notification $notification = null): mixed
     {
-        $method = 'routeNotificationFor' . ucfirst($channel);
+        $method = 'routeNotificationFor' . Inflector::camelize(str_replace('-', '_', $channel));
 
-        if (method_exists($entity, $method)) {
+        if (is_callable([$entity, $method])) {
             return $entity->{$method}($notification);
         }
 
         if ($channel === 'database') {
             return $this->getAssociation('Notifications');
+        }
+
+        if ($channel === 'mail') {
+            if ($entity instanceof EntityInterface) {
+                $email = $entity->get('email');
+
+                return is_string($email) && $email !== '' ? $email : null;
+            }
+
+            return isset($entity->email) && is_string($entity->email) && $entity->email !== ''
+                ? $entity->email
+                : null;
         }
 
         return null;
@@ -97,10 +111,18 @@ trait NotifiableTrait
      */
     public function markNotificationAsRead(object $entity, string $notificationId): bool
     {
+        if (!$entity instanceof EntityInterface) {
+            return false;
+        }
+
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
 
-        return $notificationsTable->markAsRead($notificationId);
+        return $notificationsTable->markAsRead(
+            $notificationId,
+            $this->getAlias(),
+            $this->ownerForeignKey($entity),
+        );
     }
 
     /**
@@ -113,15 +135,46 @@ trait NotifiableTrait
     {
         /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
         $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
-        }
 
         return $notificationsTable->markAllAsRead(
             $this->getAlias(),
-            (string)$entity->get($primaryKey),
+            $this->ownerForeignKey($entity),
         );
+    }
+
+    /**
+     * Mark all notifications as unread for this entity
+     *
+     * @param \Cake\Datasource\EntityInterface $entity The entity
+     * @return int Number of notifications marked as unread
+     */
+    public function markAllNotificationsAsUnread(EntityInterface $entity): int
+    {
+        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
+        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
+
+        return $notificationsTable->markAllAsUnread(
+            $this->getAlias(),
+            $this->ownerForeignKey($entity),
+        );
+    }
+
+    /**
+     * Get all notifications query for this entity, latest first
+     *
+     * @param \Cake\Datasource\EntityInterface $entity The entity
+     * @return \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification>
+     * @phpstan-return \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification>
+     */
+    public function notifications(EntityInterface $entity): SelectQuery
+    {
+        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
+        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
+
+        /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
+        return $notificationsTable
+            ->find('forModel', model: $this->getAlias(), foreign_key: $this->ownerForeignKey($entity))
+            ->orderBy([$notificationsTable->aliasField('created') => 'DESC']);
     }
 
     /**
@@ -133,17 +186,7 @@ trait NotifiableTrait
      */
     public function unreadNotifications(EntityInterface $entity): SelectQuery
     {
-        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
-        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
-        }
-
-        /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
-        return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
-            ->find('unread');
+        return $this->notifications($entity)->find('unread');
     }
 
     /**
@@ -155,16 +198,22 @@ trait NotifiableTrait
      */
     public function readNotifications(EntityInterface $entity): SelectQuery
     {
-        /** @var \Crustum\Notification\Model\Table\NotificationsTable $notificationsTable */
-        $notificationsTable = $this->getAssociation('Notifications')->getTarget();
-        $primaryKey = $this->getPrimaryKey();
-        if (is_array($primaryKey)) {
-            $primaryKey = $primaryKey[0];
+        return $this->notifications($entity)->find('read');
+    }
+
+    /**
+     * Encoded owner key for this table's primary key fields.
+     *
+     * @param \Cake\Datasource\EntityInterface $entity The owning entity
+     * @return string Encoded foreign key value
+     */
+    protected function ownerForeignKey(EntityInterface $entity): string
+    {
+        $values = [];
+        foreach ((array)$this->getPrimaryKey() as $field) {
+            $values[] = $entity->get($field);
         }
 
-        /** @phpstan-var \Cake\ORM\Query\SelectQuery<\Crustum\Notification\Model\Entity\Notification> */
-        return $notificationsTable
-            ->find('forModel', model: $this->getAlias(), foreign_key: (string)$entity->get($primaryKey))
-            ->find('read');
+        return NotificationsTable::encodeForeignKey($values);
     }
 }

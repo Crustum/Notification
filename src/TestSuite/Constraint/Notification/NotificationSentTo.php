@@ -3,9 +3,8 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\TestSuite\Constraint\Notification;
 
-use Cake\Datasource\EntityInterface;
 use Cake\ORM\Locator\LocatorAwareTrait;
-use Crustum\Notification\AnonymousNotifiable;
+use Crustum\Notification\TestSuite\NotifiableKey;
 
 /**
  * NotificationSentTo
@@ -22,22 +21,36 @@ class NotificationSentTo extends NotificationConstraintBase
     /**
      * Checks if notification was sent to the notifiable
      *
-     * @param mixed $other Array with 'notifiable' and 'class' keys
+     * @param mixed $other Array with 'notifiable' and 'class' keys, plus optional 'data' map
      * @return bool
      */
     protected function matches(mixed $other): bool
     {
         $notifiable = $other['notifiable'];
         $notificationClass = $other['class'];
+        $expectedData = $other['data'] ?? null;
+        $truthTest = $other['truthTest'] ?? null;
 
         $notifiableClass = $notifiable::class;
         $notifiableId = $this->getNotifiableKey($notifiable);
 
         $notifications = $this->getNotifications();
 
-        return array_any($notifications, fn(array $notification): bool => $notification['notifiable_class'] === $notifiableClass &&
-        $notification['notifiable_id'] === $notifiableId &&
-        $notification['notification_class'] === $notificationClass);
+        foreach ($notifications as $notification) {
+            if (
+                $notification['notifiable_class'] === $notifiableClass
+                && $notification['notifiable_id'] === $notifiableId
+                && $notification['notification_class'] === $notificationClass
+            ) {
+                if ($expectedData === null || $this->notificationDataMatches($notification, $expectedData)) {
+                    if ($truthTest === null || $truthTest($notification['notification'], $notifiable)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -48,25 +61,7 @@ class NotificationSentTo extends NotificationConstraintBase
      */
     protected function getNotifiableKey(object $notifiable): string
     {
-        if ($notifiable instanceof AnonymousNotifiable) {
-            return 'anonymous_' . spl_object_hash($notifiable);
-        }
-
-        if ($notifiable instanceof EntityInterface) {
-            $source = $notifiable->getSource();
-            if ($source !== '' && $source !== '0') {
-                $table = $this->getTableLocator()->get($source);
-                $primaryKey = $table->getPrimaryKey();
-
-                if (is_array($primaryKey)) {
-                    $primaryKey = $primaryKey[0];
-                }
-
-                return (string)$notifiable->get($primaryKey);
-            }
-        }
-
-        return spl_object_hash($notifiable);
+        return NotifiableKey::resolve($notifiable, $this->getTableLocator());
     }
 
     /**
@@ -81,5 +76,44 @@ class NotificationSentTo extends NotificationConstraintBase
         }
 
         return 'notification was sent to notifiable';
+    }
+
+    /**
+     * Failure description naming class, notifiable and actual captures.
+     *
+     * @param mixed $other Array with 'notifiable' and 'class' keys, plus optional 'data' map
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        $notifiable = $other['notifiable'];
+        $notifiableClass = $notifiable::class;
+        $notifiableId = $this->getNotifiableKey($notifiable);
+
+        $actual = 0;
+        foreach ($this->getNotifications() as $notification) {
+            if (
+                $notification['notifiable_class'] === $notifiableClass
+                && $notification['notifiable_id'] === $notifiableId
+                && $notification['notification_class'] === $other['class']
+            ) {
+                $actual++;
+            }
+        }
+
+        $description = sprintf(
+            'notification %s was sent to notifiable %s#%s',
+            $other['class'],
+            $notifiableClass,
+            $notifiableId,
+        );
+        if (($other['data'] ?? null) !== null) {
+            $description .= sprintf(' with data %s', $this->describeValue($other['data']));
+        }
+        if (($other['truthTest'] ?? null) !== null) {
+            $description .= ' passing the truth test';
+        }
+
+        return sprintf('%s (actual: %d captured for notifiable)', $description, $actual);
     }
 }

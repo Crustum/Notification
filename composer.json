@@ -8,7 +8,7 @@
             "homepage": "https://github.com/skie"
         }
     ],
-   "license": "MIT",
+    "license": "MIT",
     "require": {
         "php": ">=8.5",
         "cakephp/cakephp": "6.x-dev",
@@ -21,6 +21,7 @@
         "cakedc/cakephp-phpstan": "5.next-cake6-dev",
         "cakephp/bake": "4.x-dev",
         "cakephp/cakephp-codesniffer": "6.x-dev",
+        "jasonmccreary/double": "^1.1.1",
         "crustum/debug-bar": "2.x-dev",
         "crustum/plugin-manifest": "2.x-dev",
         "phpstan/phpstan": "^2.3",
@@ -72,10 +73,10 @@
         "test:unit": "phpunit --testsuite=Unit",
         "test:integration": "phpunit --testsuite=Integration",
         "test:coverage": "phpunit --coverage-html coverage",
-        "stan": "phpstan analyse src/ tests/",
+        "stan": "vendor/bin/phpstan analyse src/ tests/",
         "rector-check": "vendor/bin/rector process --dry-run",
         "rector-fix": "vendor/bin/rector process",
-        "stan-tests": "phpstan analyze -c tests/phpstan.neon",
+        "stan-tests": "vendor/bin/phpstan analyze -c tests/phpstan.neon",
         "stan-baseline": "phpstan --generate-baseline",
         "structarmed": "vendor/bin/structarmed analyze src"
     },

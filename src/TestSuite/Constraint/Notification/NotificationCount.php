@@ -38,4 +38,19 @@ class NotificationCount extends NotificationConstraintBase
 
         return sprintf('notification count is (actual: %d)', $actualCount);
     }
+
+    /**
+     * Failure description with expected and actual totals.
+     *
+     * @param mixed $other Expected count
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'notification count is %d (actual: %d)',
+            (int)$other,
+            count($this->getNotifications()),
+        );
+    }
 }

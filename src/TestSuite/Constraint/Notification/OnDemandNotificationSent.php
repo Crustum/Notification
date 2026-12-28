@@ -17,16 +17,30 @@ class OnDemandNotificationSent extends NotificationConstraintBase
     /**
      * Checks if on-demand notification was sent
      *
-     * @param mixed $other Notification class name
+     * @param mixed $other Notification class name, or array with 'class' and optional 'data' keys
      * @return bool
      */
     protected function matches(mixed $other): bool
     {
-        $notificationClass = $other;
+        $notificationClass = is_array($other) ? $other['class'] : $other;
+        $expectedData = is_array($other) ? ($other['data'] ?? null) : null;
+        $truthTest = is_array($other) ? ($other['truthTest'] ?? null) : null;
         $notifications = $this->getNotifications();
 
-        return array_any($notifications, fn(array $notification): bool => $notification['notifiable'] instanceof AnonymousNotifiable &&
-        $notification['notification_class'] === $notificationClass);
+        foreach ($notifications as $notification) {
+            if (
+                $notification['notifiable'] instanceof AnonymousNotifiable
+                && $notification['notification_class'] === $notificationClass
+            ) {
+                if ($expectedData === null || $this->notificationDataMatches($notification, $expectedData)) {
+                    if ($truthTest === null || $truthTest($notification['notification'], $notification['notifiable'])) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -37,5 +51,36 @@ class OnDemandNotificationSent extends NotificationConstraintBase
     public function toString(): string
     {
         return 'on-demand notification was sent';
+    }
+
+    /**
+     * Failure description naming the class and actual on-demand captures.
+     *
+     * @param mixed $other Notification class name, or array with 'class' and optional 'data' keys
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        $notificationClass = is_array($other) ? $other['class'] : $other;
+        $actual = 0;
+        foreach ($this->getNotifications() as $notification) {
+            if (
+                $notification['notifiable'] instanceof AnonymousNotifiable
+                && $notification['notification_class'] === $notificationClass
+            ) {
+                $actual++;
+            }
+        }
+
+        $description = sprintf('on-demand notification %s was sent', $notificationClass);
+        if (is_array($other) && ($other['truthTest'] ?? null) !== null) {
+            $description .= ' passing the truth test';
+        }
+
+        return sprintf(
+            '%s (actual: %d on-demand captures)',
+            $description,
+            $actual,
+        );
     }
 }

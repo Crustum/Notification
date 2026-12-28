@@ -98,6 +98,7 @@ class NotificationManager
     public static function setRegistry(ChannelRegistry $registry): void
     {
         static::$registry = $registry;
+        $registry->dispatchDiscoveryEvent();
     }
 
     /**
@@ -232,6 +233,7 @@ class NotificationManager
     public static function resetSender(): void
     {
         static::$senderClass = null;
+        static::$locale = null;
         static::clearSenderCache();
     }
 
@@ -249,7 +251,8 @@ class NotificationManager
     /**
      * Get a sender instance
      *
-     * Reuses a single sender instance while the class and locale stay unchanged.
+     * Reuses a single sender instance while the class and locale stay unchanged,
+     * including the cached sender's current locale.
      *
      * @param string|null $locale Locale for notifications
      * @return \Crustum\Notification\NotificationSender
@@ -262,6 +265,7 @@ class NotificationManager
             !static::$sender instanceof NotificationSender
             || !(static::$sender instanceof $class)
             || static::$senderLocale !== $locale
+            || static::$sender->getLocale() !== static::$senderLocale
         ) {
             static::$sender = new $class($locale);
             static::$senderLocale = $locale;
@@ -279,7 +283,9 @@ class NotificationManager
      */
     public static function send(EntityInterface|AnonymousNotifiable|iterable $notifiables, Notification $notification): void
     {
-        static::getSender(static::$locale)->send($notifiables, $notification);
+        $sender = static::getSender(static::$locale);
+        static::$locale = null;
+        $sender->send($notifiables, $notification);
     }
 
     /**
@@ -292,29 +298,43 @@ class NotificationManager
      */
     public static function sendNow(EntityInterface|AnonymousNotifiable|iterable $notifiables, Notification $notification, ?array $channels = null): void
     {
-        static::getSender(static::$locale)->sendNow($notifiables, $notification, $channels);
+        $sender = static::getSender(static::$locale);
+        static::$locale = null;
+        $sender->sendNow($notifiables, $notification, $channels);
     }
 
     /**
      * Set the locale for notifications
      *
+     * The pending locale is consumed by the next static send, and the
+     * returned sender can also be chained directly:
+     * `NotificationManager::locale('es')->send($users, $notification)`.
+     *
      * @param string $locale Locale code
-     * @return void
+     * @return \Crustum\Notification\NotificationSender Sender carrying the selected locale
      */
-    public static function locale(string $locale): void
+    public static function locale(string $locale): NotificationSender
     {
         static::$locale = $locale;
         static::clearSenderCache();
+
+        return static::getSender($locale);
     }
 
     /**
      * Get the list of configured channels
      *
-     * @return list<int|string> List of channel names
+     * Includes the bundled default channels, which always resolve even
+     * without an explicit configuration entry.
+     *
+     * @return list<string> List of channel names
      */
     public static function configured(): array
     {
-        return array_keys(static::$config);
+        return array_values(array_unique([
+            ...array_map(strval(...), array_keys(static::$config)),
+            ...array_keys(static::_getDefaultChannels()),
+        ]));
     }
 
     /**

@@ -3,10 +3,15 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\Command;
 
+use Bake\BakePlugin;
 use Cake\Console\Arguments;
 use Cake\Console\ConsoleIo;
+use Cake\Console\ConsoleOutput;
+use Cake\Core\Plugin;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Command\NotificationCommand;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use ReflectionClass;
 
 /**
@@ -14,6 +19,8 @@ use ReflectionClass;
  */
 class NotificationCommandTest extends TestCase
 {
+    use VerifiesDoubles;
+
     /**
      * Set up test case
      *
@@ -103,7 +110,7 @@ class NotificationCommandTest extends TestCase
     {
         $command = new NotificationCommand();
         $args = new Arguments([], ['channels' => 'database,mail'], []);
-        $io = $this->createStub(ConsoleIo::class);
+        $io = Double::for(ConsoleIo::class);
         $command->setArgs($args);
         $command->setIo($io);
 
@@ -125,7 +132,7 @@ class NotificationCommandTest extends TestCase
     {
         $command = new NotificationCommand();
         $args = new Arguments([], ['channels' => 'all'], []);
-        $io = $this->createStub(ConsoleIo::class);
+        $io = Double::for(ConsoleIo::class);
         $command->setArgs($args);
         $command->setIo($io);
 
@@ -240,15 +247,15 @@ class NotificationCommandTest extends TestCase
     {
         $command = new NotificationCommand();
         $args = new Arguments([], [], []);
-        $io = $this->createMock(ConsoleIo::class);
+        $io = Double::for(ConsoleIo::class);
 
-        $io->expects($this->once())
-            ->method('err')
-            ->with($this->stringContains('You must provide a notification name'));
+        $io->expects('error')
+            ->with('<error>You must provide a notification name.</error>')
+            ->times(1);
 
-        $io->expects($this->once())
-            ->method('out')
-            ->with($this->stringContains('Example:'));
+        $io->expects('out')
+            ->with('Example: bin/cake bake notification UserMentioned')
+            ->times(1);
 
         $command->setArgs($args);
         $command->setIo($io);
@@ -256,5 +263,94 @@ class NotificationCommandTest extends TestCase
         $result = $command->execute();
 
         $this->assertEquals(NotificationCommand::CODE_ERROR, $result);
+    }
+
+    /**
+     * Execute generates the notification class file end to end.
+     *
+     * @return void
+     */
+    public function testExecuteGeneratesNotificationFile(): void
+    {
+        $command = new NotificationCommand();
+        $args = new Arguments(['BakeE2eProbe'], ['channels' => 'database,mail'], []);
+        $io = new ConsoleIo(new ConsoleOutput('php://memory'), new ConsoleOutput('php://memory'));
+
+        $file = APP . 'Notification' . DS . 'BakeE2eProbeNotification.php';
+        $addedBake = false;
+
+        try {
+            if (!Plugin::isLoaded('Bake')) {
+                Plugin::getCollection()->add(new BakePlugin());
+                $addedBake = true;
+            }
+
+            $command->setArgs($args);
+            $command->setIo($io);
+            $result = $command->execute();
+
+            $this->assertEquals(NotificationCommand::CODE_SUCCESS, $result);
+            $this->assertFileExists($file);
+            $content = (string)file_get_contents($file);
+            $this->assertStringContainsString('class BakeE2eProbeNotification extends Notification', $content);
+            $this->assertStringContainsString("return ['database', 'mail'];", $content);
+            $this->assertStringContainsString('function toDatabase', $content);
+            $this->assertStringContainsString('function toMail', $content);
+        } finally {
+            if (is_file($file)) {
+                unlink($file);
+            }
+            if ($addedBake) {
+                Plugin::getCollection()->remove('Bake');
+            }
+        }
+    }
+
+    /**
+     * Unknown channels are warned about and excluded from generation.
+     *
+     * @return void
+     */
+    public function testExecuteSkipsUnknownChannelsWithWarning(): void
+    {
+        $command = new NotificationCommand();
+        $args = new Arguments(['BakeE2eProbe'], ['channels' => 'bogus,mail'], []);
+        $errFile = tempnam(sys_get_temp_dir(), 'bakeerr');
+        $this->assertIsString($errFile);
+        $io = new ConsoleIo(
+            new ConsoleOutput('php://memory'),
+            new ConsoleOutput('file://' . $errFile),
+        );
+
+        $file = APP . 'Notification' . DS . 'BakeE2eProbeNotification.php';
+        $addedBake = false;
+
+        try {
+            if (!Plugin::isLoaded('Bake')) {
+                Plugin::getCollection()->add(new BakePlugin());
+                $addedBake = true;
+            }
+
+            $command->setArgs($args);
+            $command->setIo($io);
+            $result = $command->execute();
+
+            $this->assertEquals(NotificationCommand::CODE_SUCCESS, $result);
+            $this->assertFileExists($file);
+            $content = (string)file_get_contents($file);
+            $this->assertStringContainsString("return ['mail'];", $content);
+            $this->assertStringNotContainsString('bogus', $content);
+            $this->assertStringContainsString('bogus', (string)file_get_contents($errFile));
+        } finally {
+            if (is_file($file)) {
+                unlink($file);
+            }
+            if ($addedBake) {
+                Plugin::getCollection()->remove('Bake');
+            }
+            if (is_file($errFile)) {
+                unlink($errFile);
+            }
+        }
     }
 }

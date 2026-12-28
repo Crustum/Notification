@@ -6,6 +6,7 @@ namespace Crustum\Notification\Test\TestCase;
 use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\AnonymousNotifiable;
+use RuntimeException;
 
 /**
  * Notification Test Case
@@ -144,49 +145,48 @@ class NotificationTest extends TestCase
     }
 
     /**
-     * Test toDatabase returns array by default
+     * Test toDatabase throws by default when no data method is defined
      *
      * @return void
      */
-    public function testToDatabaseReturnsArrayByDefault(): void
+    public function testToDatabaseThrowsByDefaultWhenNoDataMethodDefined(): void
     {
         $notification = new TestNotification();
         $notifiable = new Entity(['id' => 1]);
 
-        $result = $notification->toDatabase($notifiable);
-
-        $this->assertIsArray($result);
-        $this->assertEmpty($result);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('missing toDatabase / toArray method');
+        $notification->toDatabase($notifiable);
     }
 
     /**
-     * Test toArray returns empty array by default
+     * Test toArray throws by default when no data method is defined
      *
      * @return void
      */
-    public function testToArrayReturnsEmptyArrayByDefault(): void
+    public function testToArrayThrowsByDefaultWhenNoDataMethodDefined(): void
     {
         $notification = new TestNotification();
         $notifiable = new Entity(['id' => 1]);
 
-        $result = $notification->toArray($notifiable);
-
-        $this->assertEmpty($result);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('missing toDatabase / toArray method');
+        $notification->toArray($notifiable);
     }
 
     /**
-     * Test toArray works with AnonymousNotifiable
+     * Test toArray throws by default with AnonymousNotifiable
      *
      * @return void
      */
-    public function testToArrayWorksWithAnonymousNotifiable(): void
+    public function testToArrayThrowsByDefaultWithAnonymousNotifiable(): void
     {
         $notification = new TestNotification();
         $notifiable = new AnonymousNotifiable();
 
-        $result = $notification->toArray($notifiable);
-
-        $this->assertEmpty($result);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('missing toDatabase / toArray method');
+        $notification->toArray($notifiable);
     }
 
     /**
@@ -250,5 +250,57 @@ class NotificationTest extends TestCase
         $this->assertEquals('high', $notification->getQueue());
         $this->assertEquals('redis', $notification->getConnection());
         $this->assertEquals(120, $notification->getDelay());
+    }
+
+    /**
+     * Test countCrashesAsExceptions defaults to false
+     *
+     * @return void
+     */
+    public function testCountCrashesAsExceptionsDefaultsToFalse(): void
+    {
+        $notification = new TestNotification();
+
+        $this->assertFalse($notification->shouldCountCrashesAsExceptions());
+    }
+
+    /**
+     * Test countCrashesAsExceptions setter is fluent
+     *
+     * @return void
+     */
+    public function testCountCrashesAsExceptionsSetter(): void
+    {
+        $notification = new TestNotification();
+
+        $result = $notification->countCrashesAsExceptions();
+
+        $this->assertSame($notification, $result);
+        $this->assertTrue($notification->shouldCountCrashesAsExceptions());
+
+        $notification->countCrashesAsExceptions(false);
+
+        $this->assertFalse($notification->shouldCountCrashesAsExceptions());
+    }
+
+    /**
+     * Test afterCommit defaults to true and its setter is fluent
+     *
+     * @return void
+     */
+    public function testAfterCommitDefaultsAndFluentSetter(): void
+    {
+        $notification = new TestNotification();
+
+        $this->assertTrue($notification->shouldDispatchAfterCommit());
+
+        $result = $notification->afterCommit(false);
+
+        $this->assertSame($notification, $result);
+        $this->assertFalse($notification->shouldDispatchAfterCommit());
+
+        $notification->afterCommit();
+
+        $this->assertTrue($notification->shouldDispatchAfterCommit());
     }
 }

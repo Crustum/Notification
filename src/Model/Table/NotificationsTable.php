@@ -140,21 +140,54 @@ class NotificationsTable extends Table
     }
 
     /**
-     * Mark a single notification as read
+     * Encode an owner primary key value for the foreign_key column.
      *
-     * @param string $id Notification ID
-     * @return bool True if marked as read, false otherwise
+     * Single-component keys stay plain strings; composite keys are
+     * encoded as a JSON array of their string components in primary
+     * key order, so distinct owners never collide on the first field.
+     *
+     * @param array<mixed> $values Primary key component values in key order
+     * @return string Encoded foreign key
      */
-    public function markAsRead(string $id): bool
+    public static function encodeForeignKey(array $values): string
     {
-        $notification = $this->get($id);
-        if ($notification->read_at === null) {
-            $notification->set('read_at', new DateTime());
-
-            return (bool)$this->save($notification);
+        $values = array_map(static fn(mixed $value): string => (string)$value, array_values($values));
+        if (count($values) === 1) {
+            return $values[0];
         }
 
-        return false;
+        return json_encode($values, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Mark a single notification as read
+     *
+     * Optionally scoped to an owning model and foreign key; a scoped
+     * call only matches notifications owned by that entity.
+     *
+     * @param string $id Notification ID
+     * @param string|null $model Owning model name when scoping to an owner
+     * @param string|null $foreignKey Owning entity key when scoping to an owner
+     * @return bool True if marked as read, false otherwise
+     */
+    public function markAsRead(string $id, ?string $model = null, ?string $foreignKey = null): bool
+    {
+        $query = $this->find()->where(['id' => $id]);
+        if ($model !== null) {
+            $query->where(['model' => $model]);
+        }
+        if ($foreignKey !== null) {
+            $query->where(['foreign_key' => $foreignKey]);
+        }
+
+        $notification = $query->first();
+        if ($notification === null || $notification->get('read_at') !== null) {
+            return false;
+        }
+
+        $notification->set('read_at', new DateTime());
+
+        return (bool)$this->save($notification);
     }
 
     /**
@@ -165,11 +198,30 @@ class NotificationsTable extends Table
      */
     public function markManyAsRead(array $ids): int
     {
+        $now = new DateTime();
+
         return $this->updateAll(
-            ['read_at' => new DateTime()],
+            ['read_at' => $now, 'modified' => $now],
             [
                 'id IN' => $ids,
                 'read_at IS' => null,
+            ],
+        );
+    }
+
+    /**
+     * Mark multiple notifications as unread
+     *
+     * @param array<string> $ids Array of notification IDs
+     * @return int Number of notifications marked as unread
+     */
+    public function markManyAsUnread(array $ids): int
+    {
+        return $this->updateAll(
+            ['read_at' => null, 'modified' => new DateTime()],
+            [
+                'id IN' => $ids,
+                'read_at IS NOT' => null,
             ],
         );
     }
@@ -183,8 +235,10 @@ class NotificationsTable extends Table
      */
     public function markAllAsRead(string $model, string $foreignKey): int
     {
+        $now = new DateTime();
+
         return $this->updateAll(
-            ['read_at' => new DateTime()],
+            ['read_at' => $now, 'modified' => $now],
             [
                 'model' => $model,
                 'foreign_key' => $foreignKey,
@@ -194,20 +248,52 @@ class NotificationsTable extends Table
     }
 
     /**
+     * Mark all notifications as unread for a specific entity
+     *
+     * @param string $model Model name (e.g., "Users")
+     * @param string $foreignKey Entity ID
+     * @return int Number of notifications marked as unread
+     */
+    public function markAllAsUnread(string $model, string $foreignKey): int
+    {
+        return $this->updateAll(
+            ['read_at' => null, 'modified' => new DateTime()],
+            [
+                'model' => $model,
+                'foreign_key' => $foreignKey,
+                'read_at IS NOT' => null,
+            ],
+        );
+    }
+
+    /**
      * Mark a single notification as unread
      *
+     * Optionally scoped to an owning model and foreign key; a scoped
+     * call only matches notifications owned by that entity.
+     *
      * @param string $id Notification ID
+     * @param string|null $model Owning model name when scoping to an owner
+     * @param string|null $foreignKey Owning entity key when scoping to an owner
      * @return bool True if marked as unread, false otherwise
      */
-    public function markAsUnread(string $id): bool
+    public function markAsUnread(string $id, ?string $model = null, ?string $foreignKey = null): bool
     {
-        $notification = $this->get($id);
-        if ($notification->read_at !== null) {
-            $notification->set('read_at', null);
-
-            return (bool)$this->save($notification);
+        $query = $this->find()->where(['id' => $id]);
+        if ($model !== null) {
+            $query->where(['model' => $model]);
+        }
+        if ($foreignKey !== null) {
+            $query->where(['foreign_key' => $foreignKey]);
         }
 
-        return false;
+        $notification = $query->first();
+        if ($notification?->get('read_at') === null) {
+            return false;
+        }
+
+        $notification->set('read_at', null);
+
+        return (bool)$this->save($notification);
     }
 }

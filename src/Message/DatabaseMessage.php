@@ -49,7 +49,7 @@ class DatabaseMessage
      */
     public function __construct(array $data = [])
     {
-        $this->data = $data;
+        $this->data = $this->normalizeData($data);
     }
 
     /**
@@ -70,9 +70,27 @@ class DatabaseMessage
      */
     public function data(array $data): static
     {
-        $this->data = $data;
+        $this->data = $this->normalizeData($data);
 
         return $this;
+    }
+
+    /**
+     * Serialize Action objects carried in the actions key.
+     *
+     * @param array<string, mixed> $data Notification data
+     * @return array<string, mixed>
+     */
+    protected function normalizeData(array $data): array
+    {
+        if (isset($data['actions']) && is_array($data['actions'])) {
+            $data['actions'] = array_map(
+                static fn(mixed $action): mixed => $action instanceof Action ? $action->toArray() : $action,
+                $data['actions'],
+            );
+        }
+
+        return $data;
     }
 
     /**

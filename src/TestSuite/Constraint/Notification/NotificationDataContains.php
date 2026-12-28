@@ -31,17 +31,7 @@ class NotificationDataContains extends NotificationConstraintBase
                 continue;
             }
 
-            $notification = $notificationData['notification'];
-
-            if (is_object($notification) && method_exists($notification, 'toArray')) {
-                $data = $notification->toArray($notificationData['notifiable']);
-
-                if (isset($data[$dataKey]) && $data[$dataKey] === $expectedValue) {
-                    return true;
-                }
-            }
-
-            if (is_object($notification) && property_exists($notification, $dataKey) && $notification->{$dataKey} === $expectedValue) {
+            if ($this->notificationDataMatches($notificationData, [$dataKey => $expectedValue])) {
                 return true;
             }
         }
@@ -57,5 +47,22 @@ class NotificationDataContains extends NotificationConstraintBase
     public function toString(): string
     {
         return 'notification contains expected data';
+    }
+
+    /**
+     * Failure description naming class, key, expected value and captures.
+     *
+     * @param mixed $other Array with 'class', 'key', and 'value' keys
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'notification %s contains %s = %s (actual: %d captured of class)',
+            $other['class'],
+            $other['key'],
+            $this->describeValue($other['value'] ?? null),
+            $this->actualClassCount((string)$other['class']),
+        );
     }
 }

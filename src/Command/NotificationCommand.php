@@ -47,20 +47,20 @@ class NotificationCommand extends BakeCommand
     {
         $name = $this->args->getArgumentAt(0);
         if (empty($name)) {
-            $this->io->err('<error>You must provide a notification name.</error>');
+            $this->io->error('<error>You must provide a notification name.</error>');
             $this->io->out('Example: bin/cake bake notification UserMentioned');
 
             return static::CODE_ERROR;
         }
 
-        $name = $this->getName();
+        $name = $this->getNameWithoutPrefix($name);
         if (!str_ends_with($name, 'Notification')) {
             $name .= 'Notification';
         }
 
         $content = $this->getContent($name);
         if (empty($content)) {
-            $this->io->err("<warning>No generated content for '{$name}', not generating template.</warning>");
+            $this->io->error("<warning>No generated content for '{$name}', not generating template.</warning>");
 
             return static::CODE_ERROR;
         }
@@ -224,10 +224,12 @@ class NotificationCommand extends BakeCommand
         $channelsOption = (string)$this->args->getOption('channels');
         if ($channelsOption !== '' && $channelsOption !== '0') {
             if ($channelsOption === 'all') {
-                return array_keys($this->getAvailableChannels());
+                $selected = array_keys($this->getAvailableChannels());
+            } else {
+                $selected = array_map(trim(...), explode(',', $channelsOption));
             }
 
-            return array_map(trim(...), explode(',', $channelsOption));
+            return $this->filterBakeableChannels($selected);
         }
 
         $available = $this->getAvailableChannels();
@@ -235,10 +237,36 @@ class NotificationCommand extends BakeCommand
         $this->io->out('<info>Available channels:</info> ' . implode(', ', $channelNames));
         $selection = $this->io->ask('Select channels (comma-separated or "all")', 'database');
         if ($selection === 'all') {
-            return $channelNames;
+            $selected = $channelNames;
+        } else {
+            $selected = array_map(trim(...), explode(',', $selection));
         }
 
-        return array_map(trim(...), explode(',', $selection));
+        return $this->filterBakeableChannels($selected);
+    }
+
+    /**
+     * Drop unknown or template-less channels with a warning.
+     *
+     * @param array<string> $selected Selected channel names
+     * @return array<string>
+     */
+    protected function filterBakeableChannels(array $selected): array
+    {
+        $selected = array_values(array_filter($selected, static fn(string $channel): bool => $channel !== ''));
+        $bakeable = [];
+        foreach (array_keys($this->getAvailableChannels()) as $channel) {
+            if (in_array($channel, ['database', 'mail'], true) || $this->findChannelTemplate($channel) !== null) {
+                $bakeable[] = $channel;
+            }
+        }
+
+        $unknown = array_values(array_diff($selected, $bakeable));
+        if ($unknown !== []) {
+            $this->io->error('<warning>Unknown channels will be skipped: ' . implode(', ', $unknown) . '</warning>');
+        }
+
+        return array_values(array_intersect($selected, $bakeable));
     }
 
     /**

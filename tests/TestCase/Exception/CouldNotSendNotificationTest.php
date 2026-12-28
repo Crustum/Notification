@@ -74,6 +74,21 @@ class CouldNotSendNotificationTest extends TestCase
     }
 
     /**
+     * Direct construction carries no channel yet: getChannel() must
+     * return an empty string instead of erroring on an uninitialized
+     * property.
+     *
+     * @return void
+     */
+    public function testGetChannelOnDirectConstructionReturnsEmptyString(): void
+    {
+        $exception = new CouldNotSendNotification('boom');
+
+        $this->assertSame('', $exception->getChannel());
+        $this->assertNull($exception->getResponse());
+    }
+
+    /**
      * Test missingRoutingInformation factory method
      *
      * @return void

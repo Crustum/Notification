@@ -21,23 +21,24 @@ use Crustum\Notification\Channel\ChannelInterface;
 class ChannelRegistry extends ObjectRegistry
 {
     /**
-     * Flag to track if discovery event has been dispatched
+     * Whether discovery has been dispatched for this registry instance
      *
      * @var bool
      */
-    protected static bool $discoveryDispatched = false;
+    protected bool $discoveryDispatched = false;
 
     /**
      * Dispatch channel discovery event
      *
      * Allows external channel providers to register their channels by listening
-     * to the 'Notification.Registry.discover' event. Only dispatches once per request.
+     * to the 'Notification.Registry.discover' event. Only dispatches once
+     * per registry instance.
      *
      * @return void
      */
     public function dispatchDiscoveryEvent(): void
     {
-        if (static::$discoveryDispatched) {
+        if ($this->discoveryDispatched) {
             return;
         }
 
@@ -45,7 +46,7 @@ class ChannelRegistry extends ObjectRegistry
             new Event('Notification.Registry.discover', $this),
         );
 
-        static::$discoveryDispatched = true;
+        $this->discoveryDispatched = true;
     }
 
     /**
@@ -99,13 +100,19 @@ class ChannelRegistry extends ObjectRegistry
     /**
      * Remove a single channel from the registry
      *
+     * Missing names are a no-op so configuration drops stay safe when a
+     * configured channel was never loaded; loaded channels delegate to
+     * the parent registry removal.
+     *
      * @param string $name The channel name
      * @return $this
      */
     public function unload(string $name): static
     {
-        unset($this->loaded[$name]);
+        if (!$this->has($name)) {
+            return $this;
+        }
 
-        return $this;
+        return parent::unload($name);
     }
 }

@@ -8,7 +8,10 @@ use Cake\Console\CommandInterface;
 use Cake\Core\PluginApplicationInterface;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\Command\NotificationCommand;
+use Crustum\Notification\NotificationManager;
 use Crustum\Notification\NotificationPlugin;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 /**
  * NotificationPlugin Test Case
@@ -17,6 +20,8 @@ use Crustum\Notification\NotificationPlugin;
  */
 class NotificationPluginTest extends TestCase
 {
+    use VerifiesDoubles;
+
     /**
      * Test bootstrap method
      *
@@ -24,12 +29,31 @@ class NotificationPluginTest extends TestCase
      */
     public function testBootstrap(): void
     {
-        $app = $this->createStub(PluginApplicationInterface::class);
+        $app = Double::for(PluginApplicationInterface::class);
         $plugin = new NotificationPlugin();
 
         $plugin->bootstrap($app);
 
         $this->assertInstanceOf(NotificationPlugin::class, $plugin);
+    }
+
+    /**
+     * Bootstrap fills missing explicit channel config even though the
+     * default channels always report as configured.
+     *
+     * @return void
+     */
+    public function testBootstrapFillsMissingChannelConfig(): void
+    {
+        NotificationManager::drop('mail');
+
+        $app = Double::for(PluginApplicationInterface::class);
+        $plugin = new NotificationPlugin();
+        $plugin->bootstrap($app);
+
+        $config = NotificationManager::getConfig('mail');
+        $this->assertIsArray($config);
+        $this->assertSame('default', $config['profile'] ?? null);
     }
 
     /**
@@ -57,7 +81,7 @@ class NotificationPluginTest extends TestCase
     public function testConsolePreservesExistingCommands(): void
     {
         $commands = new CommandCollection();
-        $testCommand = $this->createStub(CommandInterface::class);
+        $testCommand = Double::for(CommandInterface::class);
         $commands->add('test', $testCommand);
         $plugin = new NotificationPlugin();
 

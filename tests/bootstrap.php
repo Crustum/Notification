@@ -47,7 +47,10 @@ use Cake\Error\ErrorTrap;
 use Cake\TestSuite\Fixture\SchemaLoader;
 use Crustum\Notification\NotificationPlugin;
 
-Configure::write('App', ['namespace' => 'TestApp']);
+Configure::write('App', [
+    'namespace' => 'TestApp',
+    'fullBaseUrl' => 'http://localhost',
+]);
 Configure::write('debug', true);
 
 function ensureDirectoryExists(string $path): void

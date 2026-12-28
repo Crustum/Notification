@@ -3,10 +3,18 @@ declare(strict_types=1);
 
 namespace Crustum\Notification\Test\TestCase\TestSuite;
 
+use Cake\Datasource\EntityInterface;
+use Cake\ORM\Entity;
 use Cake\TestSuite\TestCase;
 use Crustum\Notification\NotificationManager;
+use Crustum\Notification\Test\TestCase\Channel\CompositeOwnerTable;
 use Crustum\Notification\TestSuite\NotificationTrait;
+use Crustum\Notification\TestSuite\TestNotificationSender;
+use InvalidArgumentException;
 use Override;
+use PHPUnit\Framework\AssertionFailedError;
+use RuntimeException;
+use Stringable;
 use TestApp\Model\Entity\User;
 use TestApp\Model\Table\UsersTable;
 use TestApp\Notification\AdminAlert;
@@ -140,6 +148,65 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * Test assertNotificationSentTo with expected data
+     *
+     * Covers the `assertSentTo` data-array form: all specified
+     * properties must match with strict equality.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithExpectedData(): void
+    {
+        $user = $this->Users->get(1);
+
+        $this->Users->notify($user, new PostPublished(1, 'Test Post'));
+
+        $this->assertNotificationSentTo($user, PostPublished::class, '', [
+            'post_id' => 1,
+            'post_title' => 'Test Post',
+        ]);
+    }
+
+    /**
+     * Test assertNotificationNotSentTo with expected data
+     *
+     * @return void
+     */
+    public function testAssertNotificationNotSentToWithExpectedData(): void
+    {
+        $user = $this->Users->get(1);
+
+        $this->Users->notify($user, new PostPublished(1, 'Test Post'));
+
+        $this->assertNotificationNotSentTo($user, PostPublished::class, '', [
+            'post_id' => 999,
+        ]);
+        $this->assertNotificationNotSentTo($user, PostPublished::class, '', [
+            'missing_key' => 'value',
+        ]);
+    }
+
+    /**
+     * Test assertOnDemandNotificationSent with expected data
+     *
+     * @return void
+     */
+    public function testAssertOnDemandNotificationSentWithExpectedData(): void
+    {
+        $anonymous = NotificationManager::route('mail', 'admin@example.com');
+
+        $anonymous->notify(new AdminAlert('Server Alert', 'critical'));
+
+        $this->assertOnDemandNotificationSent(AdminAlert::class, '', [
+            'message' => 'Server Alert',
+            'level' => 'critical',
+        ]);
+        $this->assertNotificationSentTo($anonymous, AdminAlert::class, '', [
+            'level' => 'critical',
+        ]);
+    }
+
+    /**
      * Test assertNotificationSentToChannel
      *
      * @return void
@@ -205,6 +272,62 @@ class NotificationTraitTest extends TestCase
     }
 
     /**
+     * Protected notification properties are simply not readable data:
+     * matching must fail cleanly instead of crashing on access.
+     *
+     * @return void
+     */
+    public function testProtectedPropertyDataMismatchFailsCleanly(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'Test Post'));
+
+        $this->assertNotificationNotSentTo($user, PostPublished::class, '', ['postId' => 1]);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationDataContains(PostPublished::class, 'postId', 1);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown, 'Protected postId must not be readable as notification data');
+    }
+
+    /**
+     * A notification whose toArray() throws must degrade to a clean
+     * data mismatch instead of crashing the assertion.
+     *
+     * @return void
+     */
+    public function testThrowingToArrayDataMismatchFailsCleanly(): void
+    {
+        $throwing = new class (1, 'Test') extends PostPublished
+        {
+            /**
+             * @param mixed $notifiable Notifiable entity
+             * @return array<string, mixed>
+             */
+            public function toArray($notifiable): array
+            {
+                throw new RuntimeException('toArray unavailable');
+            }
+        };
+
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, $throwing);
+
+        $this->assertNotificationNotSentTo($user, $throwing::class, '', ['post_id' => 1]);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationDataContains($throwing::class, 'post_id', 1);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown, 'Throwing toArray() must fail as a mismatch, not crash');
+    }
+
+    /**
      * Test assertNotificationDataContains
      *
      * @return void
@@ -217,6 +340,348 @@ class NotificationTraitTest extends TestCase
 
         $this->assertNotificationDataContains(PostPublished::class, 'post_id', 123);
         $this->assertNotificationDataContains(PostPublished::class, 'post_title', 'My Great Post');
+    }
+
+    /**
+     * Entity values in data-contains assertions compare by class, source
+     * and primary key — the same rule as expected-data matching — not by
+     * object identity.
+     *
+     * @return void
+     */
+    public function testAssertNotificationDataContainsMatchesEntityValues(): void
+    {
+        $owner = new Entity(['id' => 1]);
+        $owner->setSource('Users');
+        $expectedOwner = new Entity(['id' => 1]);
+        $expectedOwner->setSource('Users');
+
+        $withOwner = new class ($owner) extends PostPublished
+        {
+            public function __construct(
+                private readonly EntityInterface $owner,
+            ) {
+                parent::__construct(1, 'Test');
+            }
+
+            /**
+             * @param mixed $notifiable Notifiable entity
+             * @return array<string, mixed>
+             */
+            public function toArray($notifiable): array
+            {
+                return ['owner' => $this->owner];
+            }
+        };
+
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, $withOwner);
+
+        $this->assertNotificationDataContains($withOwner::class, 'owner', $expectedOwner);
+    }
+
+    /**
+     * Data-contains uses one resolution rule across assertions:
+     * toArray() wins over a public property, and null values match null.
+     *
+     * @return void
+     */
+    public function testAssertNotificationDataContainsUsesSingleResolutionRule(): void
+    {
+        $precedence = new class (1, 'Test') extends PostPublished
+        {
+            public string $mode = 'property';
+
+            /**
+             * @param mixed $notifiable Notifiable entity
+             * @return array<string, mixed>
+             */
+            public function toArray($notifiable): array
+            {
+                return ['mode' => 'array', 'nullable' => null];
+            }
+        };
+
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, $precedence);
+
+        $this->assertNotificationDataContains($precedence::class, 'mode', 'array');
+        $this->assertNotificationDataContains($precedence::class, 'nullable', null);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationDataContains($precedence::class, 'mode', 'property');
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown, 'toArray() value must win over the public property');
+    }
+
+    /**
+     * Expected data may be passed as the third argument, while the
+     * string message form keeps working.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithDataAsThirdArgument(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(5, 'Five'));
+
+        $this->assertNotificationSentTo($user, PostPublished::class, ['post_id' => 5]);
+        $this->assertNotificationSentTo($user, PostPublished::class, 'custom message', ['post_id' => 5]);
+        $this->assertNotificationNotSentTo($user, PostPublished::class, ['post_id' => 999]);
+    }
+
+    /**
+     * Index-based assertions match the capture at the given position.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentAt(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'First'));
+        $this->Users->notify($user, new AdminAlert('Second'));
+
+        $this->assertNotificationSentAt(0, PostPublished::class);
+        $this->assertNotificationSentAt(1, AdminAlert::class);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentAt(1, PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentAt(5, PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * Index-based sent-to assertions combine position, notifiable and data.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToAt(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'First'));
+        $this->Users->notify($user, new AdminAlert('Second'));
+
+        $this->assertNotificationSentToAt(0, $user, PostPublished::class);
+        $this->assertNotificationSentToAt(1, $user, AdminAlert::class, '', ['message' => 'Second']);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentToAt(0, $user, AdminAlert::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * UUID string primary keys match across distinct entity instances.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithUuidStringKey(): void
+    {
+        $uuid = '123e4567-e89b-12d3-a456-426614174000';
+        $first = new Entity(['id' => $uuid]);
+        $first->setSource('Users');
+        $second = new Entity(['id' => $uuid]);
+        $second->setSource('Users');
+
+        NotificationManager::sendNow($first, new PostPublished(1, 'Uuid'));
+
+        $this->assertNotificationSentTo($second, PostPublished::class);
+        $notifications = $this->getNotifications();
+        $this->assertSame($uuid, $notifications[0]['notifiable_id']);
+    }
+
+    /**
+     * Stringable primary key values match across distinct instances
+     * carrying the same string representation.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithStringableKey(): void
+    {
+        $makeKey = static fn(string $value): object => new readonly class ($value) implements Stringable {
+            public function __construct(
+                private string $value,
+            ) {
+            }
+
+            public function __toString(): string
+            {
+                return $this->value;
+            }
+        };
+
+        $first = new Entity(['id' => $makeKey('stringable-key-1')]);
+        $first->setSource('Users');
+        $second = new Entity(['id' => $makeKey('stringable-key-1')]);
+        $second->setSource('Users');
+
+        NotificationManager::sendNow($first, new PostPublished(1, 'Stringable'));
+
+        $this->assertNotificationSentTo($second, PostPublished::class);
+        $notifications = $this->getNotifications();
+        $this->assertSame('stringable-key-1', $notifications[0]['notifiable_id']);
+    }
+
+    /**
+     * Failure messages name the expected notification and the actual counts.
+     *
+     * @return void
+     */
+    public function testFailureMessagesIncludeExpectedAndActualDetails(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $messages = ['times' => '', 'count' => '', 'sent' => '', 'data' => ''];
+        try {
+            $this->assertNotificationSentTimes(PostPublished::class, 2);
+        } catch (AssertionFailedError $e) {
+            $messages['times'] = $e->getMessage();
+        }
+        try {
+            $this->assertNotificationCount(3);
+        } catch (AssertionFailedError $e) {
+            $messages['count'] = $e->getMessage();
+        }
+        try {
+            $this->assertNotificationSent(AdminAlert::class);
+        } catch (AssertionFailedError $e) {
+            $messages['sent'] = $e->getMessage();
+        }
+        try {
+            $this->assertNotificationDataContains(PostPublished::class, 'post_id', 999);
+        } catch (AssertionFailedError $e) {
+            $messages['data'] = $e->getMessage();
+        }
+
+        $this->assertStringContainsString(PostPublished::class, $messages['times']);
+        $this->assertStringContainsString('actual: 1', $messages['times']);
+        $this->assertStringContainsString('actual: 1', $messages['count']);
+        $this->assertStringContainsString(AdminAlert::class, $messages['sent']);
+        $this->assertStringContainsString('post_id', $messages['data']);
+        $this->assertStringContainsString('999', $messages['data']);
+    }
+
+    /**
+     * Sent-to failures identify the expected notifiable.
+     *
+     * @return void
+     */
+    public function testSentToFailureMessageIdentifiesNotifiable(): void
+    {
+        $user1 = $this->Users->get(1);
+        $user2 = $this->Users->get(2);
+        $this->Users->notify($user1, new PostPublished(7, 'Lucky'));
+
+        $message = '';
+        try {
+            $this->assertNotificationSentTo($user2, PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $message = $e->getMessage();
+        }
+
+        $this->assertStringContainsString(PostPublished::class, $message);
+        $this->assertStringContainsString('#2', $message);
+    }
+
+    /**
+     * A closure truth test receives the captured notification and the
+     * notifiable it was sent to.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithClosureTruthTest(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $this->assertNotificationSentTo(
+            $user,
+            PostPublished::class,
+            function (PostPublished $notification, $notifiable): bool {
+                return $notification->toArray($notifiable)['post_id'] === 7;
+            },
+        );
+        $this->assertNotificationSentToAt(
+            0,
+            $user,
+            PostPublished::class,
+            fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 7,
+        );
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentTo(
+                $user,
+                PostPublished::class,
+                fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 999,
+            );
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * The not-sent variant negates the closure truth test.
+     *
+     * @return void
+     */
+    public function testAssertNotificationNotSentToWithClosureTruthTest(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $this->assertNotificationNotSentTo(
+            $user,
+            PostPublished::class,
+            fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 999,
+        );
+
+        $thrown = null;
+        try {
+            $this->assertNotificationNotSentTo(
+                $user,
+                PostPublished::class,
+                fn(PostPublished $notification): bool => $notification->toArray($user)['post_id'] === 7,
+            );
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * On-demand assertions accept a closure truth test over anonymous captures.
+     *
+     * @return void
+     */
+    public function testAssertOnDemandNotificationSentWithClosureTruthTest(): void
+    {
+        $anonymous = NotificationManager::route('mail', 'admin@example.com');
+        $anonymous->notify(new AdminAlert('Server Alert', 'critical'));
+
+        $this->assertOnDemandNotificationSent(
+            AdminAlert::class,
+            fn(AdminAlert $notification): bool => $notification->toArray($anonymous)['message'] === 'Server Alert',
+        );
     }
 
     /**
@@ -412,5 +877,213 @@ class NotificationTraitTest extends TestCase
         $this->assertContains('mail', $notification['channels']);
         $this->assertIsBool($notification['queued']);
         $this->assertIsInt($notification['timestamp']);
+    }
+
+    /**
+     * Composite primary keys are matched in full, not truncated to the
+     * first component: owners sharing `tenant_id` must not collide.
+     *
+     * @return void
+     */
+    public function testCompositePrimaryKeyIdentityIsNotTruncated(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CompositeOwners');
+        $locator->setConfig('CompositeOwners', [
+            'className' => CompositeOwnerTable::class,
+        ]);
+
+        try {
+            $first = new Entity(['tenant_id' => 7, 'id' => 9]);
+            $first->setSource('CompositeOwners');
+            $second = new Entity(['tenant_id' => 7, 'id' => 10]);
+            $second->setSource('CompositeOwners');
+
+            NotificationManager::sendNow($first, new PostPublished(1, 'Test'));
+
+            $this->assertCount(1, $this->getNotificationsFor($first, PostPublished::class));
+            $this->assertCount(0, $this->getNotificationsFor($second, PostPublished::class));
+            $this->assertNotificationSentTo($first, PostPublished::class);
+
+            $thrown = null;
+            try {
+                $this->assertNotificationSentTo($second, PostPublished::class);
+            } catch (AssertionFailedError $e) {
+                $thrown = $e;
+            }
+            $this->assertNotNull($thrown, 'Notification to (7, 9) must not match notifiable (7, 10)');
+        } finally {
+            $locator->remove('CompositeOwners');
+        }
+    }
+
+    /**
+     * Expected entity values in notification data also compare composite
+     * primary keys in full.
+     *
+     * @return void
+     */
+    public function testCompositePrimaryKeyInExpectedEntityData(): void
+    {
+        $locator = $this->getTableLocator();
+        $locator->remove('CompositeOwners');
+        $locator->setConfig('CompositeOwners', [
+            'className' => CompositeOwnerTable::class,
+        ]);
+
+        try {
+            $first = new Entity(['tenant_id' => 7, 'id' => 9]);
+            $first->setSource('CompositeOwners');
+            $second = new Entity(['tenant_id' => 7, 'id' => 10]);
+            $second->setSource('CompositeOwners');
+
+            $withOwner = new class ($first) extends PostPublished
+            {
+                public function __construct(
+                    private readonly EntityInterface $owner,
+                ) {
+                    parent::__construct(1, 'Test');
+                }
+
+                /**
+                 * @param \Cake\Datasource\EntityInterface|\Crustum\Notification\AnonymousNotifiable $notifiable Entity
+                 * @return array<string, mixed>
+                 */
+                public function toArray($notifiable): array
+                {
+                    return ['owner' => $this->owner];
+                }
+            };
+
+            NotificationManager::sendNow($first, $withOwner);
+
+            $this->assertNotificationSentTo($first, $withOwner::class, '', ['owner' => $first]);
+
+            $thrown = null;
+            try {
+                $this->assertNotificationSentTo($first, $withOwner::class, '', ['owner' => $second]);
+            } catch (AssertionFailedError $e) {
+                $thrown = $e;
+            }
+            $this->assertNotNull($thrown, 'Owner (7, 10) must not match expected data owner (7, 9)');
+        } finally {
+            $locator->remove('CompositeOwners');
+        }
+    }
+
+    /**
+     * assertNothingSentTo passes for untouched notifiables and fails
+     * when anything was sent to the notifiable.
+     *
+     * @return void
+     */
+    public function testAssertNothingSentTo(): void
+    {
+        $user1 = $this->Users->get(1);
+        $user2 = $this->Users->get(2);
+
+        $this->Users->notify($user1, new PostPublished(1, 'Test Post'));
+
+        $this->assertNothingSentTo($user2);
+
+        $thrown = null;
+        try {
+            $this->assertNothingSentTo($user1);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * Once shortcuts require exactly one matching send.
+     *
+     * @return void
+     */
+    public function testAssertSentOnceShortcuts(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(1, 'Test Post'));
+
+        $this->assertNotificationSentOnce(PostPublished::class);
+        $this->assertNotificationSentToOnce($user, PostPublished::class);
+
+        $this->Users->notify($user, new PostPublished(2, 'Second Post'));
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentOnce(PostPublished::class);
+        } catch (AssertionFailedError $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+    }
+
+    /**
+     * On-demand times and once assertions count anonymous captures.
+     *
+     * @return void
+     */
+    public function testAssertOnDemandTimesAndOnce(): void
+    {
+        $anonymous = NotificationManager::route('mail', 'admin@example.com');
+
+        $anonymous->notify(new AdminAlert('One'));
+        $this->assertOnDemandNotificationSentOnce(AdminAlert::class);
+
+        $anonymous->notify(new AdminAlert('Two'));
+        $this->assertOnDemandNotificationSentTimes(AdminAlert::class, 2);
+    }
+
+    /**
+     * Array notifiables are supported by the sent-to assertions, and an
+     * empty array is rejected explicitly.
+     *
+     * @return void
+     */
+    public function testAssertNotificationSentToWithArrayNotifiables(): void
+    {
+        $user1 = $this->Users->get(1);
+        $user2 = $this->Users->get(2);
+        $user3 = $this->Users->get(3);
+
+        $this->Users->notify($user1, new PostPublished(1, 'First'));
+        $this->Users->notify($user2, new PostPublished(2, 'Second'));
+
+        $this->assertNotificationSentTo([$user1, $user2], PostPublished::class);
+        $this->assertNotificationSentToTimes([$user1, $user2], PostPublished::class, 2);
+        $this->assertNotificationNotSentTo([$user3], PostPublished::class);
+        $this->assertNothingSentTo([$user3]);
+
+        $thrown = null;
+        try {
+            $this->assertNotificationSentTo([], PostPublished::class);
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+        $this->assertNotNull($thrown);
+        $this->assertStringContainsString('No notifiable given', $thrown->getMessage());
+    }
+
+    /**
+     * Sent notification instances can be fetched and probed directly.
+     *
+     * @return void
+     */
+    public function testGetSentNotificationsAndHasSentNotification(): void
+    {
+        $user = $this->Users->get(1);
+        $this->Users->notify($user, new PostPublished(7, 'Lucky'));
+
+        $sent = $this->getSentNotifications(PostPublished::class);
+        $this->assertCount(1, $sent);
+        $this->assertInstanceOf(PostPublished::class, $sent[0]);
+
+        $this->assertTrue($this->hasSentNotification(PostPublished::class));
+        $this->assertTrue($this->hasSentNotification(PostPublished::class, ['post_id' => 7]));
+        $this->assertFalse($this->hasSentNotification(PostPublished::class, ['post_id' => 999]));
+        $this->assertFalse($this->hasSentNotification(AdminAlert::class));
+
+        TestNotificationSender::clearNotifications();
     }
 }

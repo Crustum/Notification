@@ -45,4 +45,19 @@ class NoNotificationSent extends NotificationConstraintBase
 
         return 'no notifications were sent';
     }
+
+    /**
+     * Failure description with the actual captured total and classes.
+     *
+     * @param mixed $other Not used
+     * @return string
+     */
+    protected function failureDescription(mixed $other): string
+    {
+        return sprintf(
+            'no notifications were sent (actual: %d captured: %s)',
+            count($this->getNotifications()),
+            $this->capturedClassList(),
+        );
+    }
 }

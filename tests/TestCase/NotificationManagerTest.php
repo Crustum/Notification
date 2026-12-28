@@ -8,6 +8,9 @@ use Crustum\Notification\AnonymousNotifiable;
 use Crustum\Notification\Channel\DatabaseChannel;
 use Crustum\Notification\Channel\MailChannel;
 use Crustum\Notification\NotificationManager;
+use Crustum\Notification\NotificationSender;
+use Crustum\Notification\Test\TestCase\Extension\MockChannel;
+use Crustum\Notification\TestSuite\TestNotificationSender;
 
 /**
  * NotificationManager Test Case
@@ -69,6 +72,25 @@ class NotificationManagerTest extends TestCase
     }
 
     /**
+     * Test channel resolves from setConfig registration
+     *
+     * @return void
+     */
+    public function testChannelResolvesFromSetConfig(): void
+    {
+        NotificationManager::drop('voice');
+        NotificationManager::setConfig('voice', ['className' => MockChannel::class]);
+
+        try {
+            $channel = NotificationManager::channel('voice');
+
+            $this->assertInstanceOf(MockChannel::class, $channel);
+        } finally {
+            NotificationManager::drop('voice');
+        }
+    }
+
+    /**
      * Test channel works with backed enums
      *
      * @return void
@@ -111,6 +133,26 @@ class NotificationManagerTest extends TestCase
     }
 
     /**
+     * Test configured includes default channels without explicit config
+     *
+     * @return void
+     */
+    public function testConfiguredIncludesDefaultChannels(): void
+    {
+        NotificationManager::drop('database');
+        NotificationManager::drop('mail');
+
+        $configured = NotificationManager::configured();
+
+        $this->assertContains('database', $configured);
+        $this->assertContains('mail', $configured);
+        $this->assertInstanceOf(DatabaseChannel::class, NotificationManager::channel('database'));
+
+        NotificationManager::setConfig('database', ['className' => DatabaseChannel::class]);
+        NotificationManager::setConfig('mail', ['className' => MailChannel::class]);
+    }
+
+    /**
      * Test getSender reuses a single instance
      *
      * @return void
@@ -141,12 +183,143 @@ class NotificationManagerTest extends TestCase
     }
 
     /**
+     * Directly mutating the cached sender locale must not desynchronise
+     * the manager cache: the next lookup for the recorded locale rebuilds.
+     *
+     * @return void
+     */
+    public function testGetSenderRebuildsAfterDirectLocaleMutation(): void
+    {
+        NotificationManager::resetSender();
+
+        $first = NotificationManager::getSender('en_US');
+        $first->locale('fr_FR');
+
+        $second = NotificationManager::getSender('en_US');
+
+        $this->assertNotSame($first, $second);
+    }
+
+    /**
+     * A directly mutated sender locale must not leak into later manager
+     * sends that carry no locale of their own.
+     *
+     * @return void
+     */
+    public function testDirectSenderLocaleMutationDoesNotLeakIntoManagerSend(): void
+    {
+        TestNotificationSender::replaceAllSenders();
+        TestNotificationSender::clearNotifications();
+
+        $sender = NotificationManager::getSender();
+        $sender->locale('de');
+
+        $anonymous = NotificationManager::route('mail', 'test@example.com');
+        NotificationManager::sendNow($anonymous, new TestNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+        $this->assertCount(1, $notifications);
+        $this->assertNull($notifications[0]['locale']);
+    }
+
+    /**
+     * Test sender locale setter is fluent
+     *
+     * @return void
+     */
+    public function testSenderLocaleSetterIsFluent(): void
+    {
+        $sender = new NotificationSender();
+
+        $this->assertSame($sender, $sender->locale('fr'));
+    }
+
+    /**
+     * Test mail is sent with manager selected locale after another notification was sent
+     *
+     * Ports testMailIsSentWithFacadeSelectedLocaleAfterAnotherNotificationWasSent:
+     * a plain send must not swallow a later manager locale.
+     *
+     * @return void
+     */
+    public function testMailIsSentWithManagerSelectedLocaleAfterAnotherNotificationWasSent(): void
+    {
+        TestNotificationSender::replaceAllSenders();
+        TestNotificationSender::clearNotifications();
+
+        $anonymous = NotificationManager::route('mail', 'test@example.com');
+
+        NotificationManager::sendNow($anonymous, new TestNotification());
+        NotificationManager::locale('fr');
+        NotificationManager::sendNow($anonymous, new TestNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+
+        $this->assertCount(2, $notifications);
+        $this->assertNull($notifications[0]['locale']);
+        $this->assertSame('fr', $notifications[1]['locale']);
+
+        TestNotificationSender::clearNotifications();
+    }
+
+    /**
+     * Test manager selected locale is not used for later notifications
+     *
+     * Ports testFacadeSelectedLocaleIsNotUsedForLaterNotifications:
+     * the pending locale is consumed by a single send.
+     *
+     * @return void
+     */
+    public function testManagerSelectedLocaleIsNotUsedForLaterNotifications(): void
+    {
+        TestNotificationSender::replaceAllSenders();
+        TestNotificationSender::clearNotifications();
+
+        $anonymous = NotificationManager::route('mail', 'test@example.com');
+
+        NotificationManager::locale('fr');
+        NotificationManager::sendNow($anonymous, new TestNotification());
+        NotificationManager::sendNow($anonymous, new TestNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+
+        $this->assertCount(2, $notifications);
+        $this->assertSame('fr', $notifications[0]['locale']);
+        $this->assertNull($notifications[1]['locale']);
+
+        TestNotificationSender::clearNotifications();
+    }
+
+    /**
+     * Chained locale selection returns a sender that can send immediately.
+     *
+     * @return void
+     */
+    public function testLocaleChainingSendsWithSelectedLocale(): void
+    {
+        TestNotificationSender::replaceAllSenders();
+        TestNotificationSender::clearNotifications();
+
+        $anonymous = NotificationManager::route('mail', 'test@example.com');
+
+        NotificationManager::locale('fr')->sendNow($anonymous, new TestNotification());
+
+        $notifications = TestNotificationSender::getNotifications();
+
+        $this->assertCount(1, $notifications);
+        $this->assertSame('fr', $notifications[0]['locale']);
+
+        TestNotificationSender::clearNotifications();
+    }
+
+    /**
      * Tear down static manager state
      *
      * @return void
      */
     protected function tearDown(): void
     {
+        TestNotificationSender::clearNotifications();
         NotificationManager::resetSender();
 
         parent::tearDown();

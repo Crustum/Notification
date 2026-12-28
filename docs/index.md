@@ -925,16 +925,19 @@ class ExampleTest extends TestCase
 }
 ```
 
-You may pass a closure as the second argument to the `assertNotificationSentTo` method in order to assert that a notification was sent that passes a given "truth test". If at least one notification was sent that passes the given truth test then the assertion will be successful:
+You may pass a closure as the third argument to the `assertNotificationSentTo` method (alongside the notification class) in order to assert that a notification was sent that passes a given "truth test". The closure receives the captured notification instance and the notifiable it was sent to. If at least one notification was sent that passes the given truth test then the assertion will be successful:
 
 ```php
 $this->assertNotificationSentTo(
     $user,
-    function (InvoicePaid $notification) use ($invoice) {
+    InvoicePaid::class,
+    function (InvoicePaid $notification, EntityInterface|AnonymousNotifiable $notifiable) use ($invoice) {
         return $notification->invoiceId === $invoice->id;
     }
 );
 ```
+
+The same closure form is accepted by `assertNotificationSentToAt`, `assertNotificationNotSentTo` (negated) and `assertOnDemandNotificationSent`.
 
 When you use the `NotificationTrait`, all notifications are captured instead of being sent, allowing you to make assertions. The trait provides several helper methods to inspect captured notifications:
 

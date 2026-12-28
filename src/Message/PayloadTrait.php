@@ -9,7 +9,10 @@ use Cake\Routing\Router;
  * Payload Trait
  *
  * Provides fluent builder methods for notification payload data.
- * Used by DatabaseMessage and BroadcastMessage.
+ * Used by DatabaseMessage and BroadcastMessage. The using class must
+ * declare the data property the builders write to.
+ *
+ * @property array<string, mixed> $data Payload data storage declared by the using class
  */
 trait PayloadTrait
 {

@@ -1097,7 +1097,7 @@ class NotificationSenderTest extends TestCase
         $exception = null;
         try {
             $connection->transactional(
-                function () use ($sender, $entity, $notification): void {
+                function () use ($sender, $entity, $notification): never {
                     $sender->send($entity, $notification);
                     throw new RuntimeException('rollback please');
                 },
